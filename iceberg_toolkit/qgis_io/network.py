@@ -17,7 +17,7 @@ class FetchError(IcebergToolkitError):
     """A document could not be fetched or was not JSON."""
 
 
-def fetch_json(url: str, bearer_token: str = "") -> dict[str, Any]:
+def fetch_json(url: str, bearer_token: str = "") -> dict[str, Any]:  # nosec B107 - empty default, not a password
     """Fetch ``url`` and parse it as a JSON object.
 
     Blocking; call it off the GUI thread, or only for small documents.
