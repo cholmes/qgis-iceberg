@@ -25,13 +25,11 @@ class AddTableDialog:
         from qgis.PyQt.QtWidgets import (
             QCheckBox,
             QDialog,
-            QDialogButtonBox,
             QFormLayout,
             QLabel,
             QLineEdit,
             QSpinBox,
             QTabWidget,
-            QToolButton,
             QTreeWidget,
             QVBoxLayout,
             QWidget,
@@ -50,21 +48,15 @@ class AddTableDialog:
         )
         url_page = QWidget()
         url_layout = QVBoxLayout(url_page)
-        url_layout.setContentsMargins(0, 4, 0, 0)
         url_layout.addWidget(self.url_edit)
         url_layout.addStretch()
-        self.tabs.addTab(url_page, _("Custom URL"))
+        self.tabs.addTab(url_page, _("URL"))
 
         self.saved_tree = QTreeWidget()
         self.saved_tree.setHeaderHidden(True)
         self.saved_tree.itemDoubleClicked.connect(lambda _item, _column: self._add())
         self.tabs.addTab(self.saved_tree, _("Saved tables"))
 
-        settings_button = QToolButton()
-        settings_button.setText("⚙")  # i18n: skip - a gear glyph
-        settings_button.setToolTip(_("Edit the saved tables and other settings"))
-        settings_button.clicked.connect(self._open_settings)
-        self.tabs.setCornerWidget(settings_button)
         column.addWidget(self.tabs)
 
         self.info = QLabel(_("Pick a table, or paste a URL, and choose Add."))
@@ -81,20 +73,39 @@ class AddTableDialog:
         form.addRow(_("Row limit"), self.limit_box)
         column.addLayout(form)
 
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
-        )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(_("Add"))
-        buttons.accepted.connect(self._add)
-        buttons.rejected.connect(self.dialog.reject)
-        self.install_button = buttons.addButton(
-            _("Install DuckDB"), QDialogButtonBox.ButtonRole.ActionRole
-        )
+        column.addLayout(self._build_buttons())
+        self._fill_saved()
+
+    def _build_buttons(self) -> Any:
+        """The bottom row: settings at the left, Add and Cancel at the right."""
+        from qgis.core import QgsApplication
+        from qgis.PyQt.QtWidgets import QHBoxLayout, QPushButton, QToolButton
+
+        button_row = QHBoxLayout()
+        self.settings_button = QToolButton()
+        self.settings_button.setToolTip(_("Edit the saved tables and other settings"))
+        # QGIS's own options icon, the way gpq_downloader does it; the gear
+        # glyph is the fallback for a font set without it.
+        settings_icon = QgsApplication.getThemeIcon("/mActionOptions.svg")
+        if settings_icon.isNull():
+            self.settings_button.setText("⚙")  # i18n: skip - a gear glyph
+        else:
+            self.settings_button.setIcon(settings_icon)
+        self.settings_button.clicked.connect(self._open_settings)
+        button_row.addWidget(self.settings_button)
+        button_row.addStretch()
+        self.install_button = QPushButton(_("Install DuckDB"))
         self.install_button.clicked.connect(self._install)
         self.install_button.hide()
-        column.addWidget(buttons)
-        self.buttons = buttons
-        self._fill_saved()
+        button_row.addWidget(self.install_button)
+        self.add_button = QPushButton(_("Add"))
+        self.add_button.setDefault(True)
+        self.add_button.clicked.connect(self._add)
+        button_row.addWidget(self.add_button)
+        cancel_button = QPushButton(_("Cancel"))
+        cancel_button.clicked.connect(self.dialog.reject)
+        button_row.addWidget(cancel_button)
+        return button_row
 
     def show(self) -> None:
         """Open the dialog, rereading the saved tables."""
@@ -218,9 +229,7 @@ class AddTableDialog:
         )
 
     def _set_busy(self, busy: bool, message: str) -> None:  # noqa: FBT001
-        from qgis.PyQt.QtWidgets import QDialogButtonBox
-
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(not busy)
+        self.add_button.setEnabled(not busy)
         if message:
             self._say(message)
 
