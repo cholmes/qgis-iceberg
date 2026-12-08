@@ -166,6 +166,7 @@ ignore = [
     "PTH123", # open() is fine in a fixture
     "S310", # a test opens a URL it writes itself
     "S311", # random builds test data, not a secret
+    "S608", # tests assert on the SQL text the builders make
 ]
 "tests/in_qgis/*.py" = ["N802"]
 # Developer scripts run in a terminal, so they print.
