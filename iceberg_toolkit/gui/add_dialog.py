@@ -1,10 +1,9 @@
-"""The Add Iceberg Table dialog: pick a preset or paste a URL, get a layer.
+"""The Add Iceberg Table dialog: paste a URL or pick a saved table.
 
-Preset tables live in tabs the user fully owns: every tab can be
-renamed, removed, or added to, and every entry edited. The edited state
-persists in QgsSettings; a fresh install starts with the public
-iceberg-testbed tables (core/presets.py). The last tab is always
-Custom URL.
+Two tabs: Custom URL, and the saved tables (grouped, display-only).
+Editing the saved tables happens on the plugin's options page
+(gui/settings_page.py), reached through the gear button, so this
+dialog stays uncluttered.
 """
 
 from __future__ import annotations
@@ -28,13 +27,14 @@ class AddTableDialog:
             QDialog,
             QDialogButtonBox,
             QFormLayout,
-            QHBoxLayout,
             QLabel,
             QLineEdit,
-            QPushButton,
             QSpinBox,
             QTabWidget,
+            QToolButton,
+            QTreeWidget,
             QVBoxLayout,
+            QWidget,
         )
 
         self.iface = iface
@@ -43,41 +43,29 @@ class AddTableDialog:
         self.dialog.setMinimumWidth(560)
         column = QVBoxLayout(self.dialog)
 
-        self._tabs = list(
-            presets.tabs_from_text(settings_mod.preset_tabs_text()) or presets.default_tabs()
-        )
         self.tabs = QTabWidget()
         self.url_edit = QLineEdit()
         self.url_edit.setPlaceholderText(
-            _("Iceberg metadata.json URL, or a STAC collection that names one")
+            _("Iceberg metadata.json URL, or a STAC collection with iceberg assets")
         )
-        self._build_tabs()
-        self.tabs.currentChanged.connect(self._tab_changed)
-        column.addWidget(self.tabs)
+        url_page = QWidget()
+        url_layout = QVBoxLayout(url_page)
+        url_layout.setContentsMargins(0, 4, 0, 0)
+        url_layout.addWidget(self.url_edit)
+        url_layout.addStretch()
+        self.tabs.addTab(url_page, _("Custom URL"))
 
-        edits = QHBoxLayout()
-        self.entry_buttons = []
-        for label, slot in (
-            (_("Add entry"), self._entry_add),
-            (_("Edit"), self._entry_edit),
-            (_("Remove"), self._entry_remove),
-        ):
-            button = QPushButton(label)
-            button.clicked.connect(slot)
-            self.entry_buttons.append(button)
-            edits.addWidget(button)
-        edits.addStretch()
-        self.tab_buttons = []
-        for label, slot in (
-            (_("New tab"), self._tab_add),
-            (_("Rename tab"), self._tab_rename),
-            (_("Delete tab"), self._tab_delete),
-        ):
-            button = QPushButton(label)
-            button.clicked.connect(slot)
-            self.tab_buttons.append(button)
-            edits.addWidget(button)
-        column.addLayout(edits)
+        self.saved_tree = QTreeWidget()
+        self.saved_tree.setHeaderHidden(True)
+        self.saved_tree.itemDoubleClicked.connect(lambda _item, _column: self._add())
+        self.tabs.addTab(self.saved_tree, _("Saved tables"))
+
+        settings_button = QToolButton()
+        settings_button.setText("⚙")  # i18n: skip - a gear glyph
+        settings_button.setToolTip(_("Edit the saved tables and other settings"))
+        settings_button.clicked.connect(self._open_settings)
+        self.tabs.setCornerWidget(settings_button)
+        column.addWidget(self.tabs)
 
         self.info = QLabel(_("Pick a table, or paste a URL, and choose Add."))
         self.info.setWordWrap(True)
@@ -106,10 +94,11 @@ class AddTableDialog:
         self.install_button.hide()
         column.addWidget(buttons)
         self.buttons = buttons
-        self._tab_changed()
+        self._fill_saved()
 
     def show(self) -> None:
-        """Open the dialog."""
+        """Open the dialog, rereading the saved tables."""
+        self._fill_saved()
         self.dialog.show()
         self.dialog.raise_()
 
@@ -123,170 +112,42 @@ class AddTableDialog:
         self.info.setText(message)
         self.dialog.adjustSize()
 
-    # -- the preset tabs -------------------------------------------------
+    # -- the saved tables --------------------------------------------------
 
-    def _build_tabs(self) -> None:
-        """(Re)build every tab page from self._tabs, keeping the position."""
+    def _fill_saved(self) -> None:
         from qgis.PyQt.QtCore import Qt
-        from qgis.PyQt.QtWidgets import QListWidget, QListWidgetItem, QVBoxLayout, QWidget
+        from qgis.PyQt.QtWidgets import QTreeWidgetItem
 
-        current = self.tabs.currentIndex()
-        self.tabs.blockSignals(True)
-        while self.tabs.count():
-            self.tabs.removeTab(0)
-        self._lists = []
-        for tab in self._tabs:
-            rows = QListWidget()
+        self.saved_tree.clear()
+        tabs = presets.tabs_from_text(settings_mod.preset_tabs_text()) or presets.default_tabs()
+        for tab in tabs:
+            group = QTreeWidgetItem([tab.name])
             for preset in tab.presets:
                 label = preset.title
                 if preset.rows is not None:
                     label += _(" ({count} rows)").format(count=f"{preset.rows:,}")
-                item = QListWidgetItem(label)
-                item.setData(Qt.ItemDataRole.UserRole, preset.url)
-                item.setToolTip(preset.url)
-                rows.addItem(item)
-            rows.itemDoubleClicked.connect(lambda _item: self._add())
-            self._lists.append(rows)
-            page = QWidget()
-            layout = QVBoxLayout(page)
-            layout.setContentsMargins(0, 4, 0, 0)
-            layout.addWidget(rows)
-            self.tabs.addTab(page, tab.name)
-        url_page = QWidget()
-        url_layout = QVBoxLayout(url_page)
-        url_layout.setContentsMargins(0, 4, 0, 0)
-        url_layout.addWidget(self.url_edit)
-        url_layout.addStretch()
-        self.tabs.addTab(url_page, _("Custom URL"))
-        self.tabs.blockSignals(False)
-        self.tabs.setCurrentIndex(min(max(current, 0), self.tabs.count() - 1))
+                child = QTreeWidgetItem([label])
+                child.setData(0, Qt.ItemDataRole.UserRole, preset.url)
+                child.setToolTip(0, preset.url)
+                group.addChild(child)
+            self.saved_tree.addTopLevelItem(group)
+        self.saved_tree.expandAll()
 
-    def _on_custom_tab(self) -> bool:
-        return self.tabs.currentIndex() >= len(self._tabs)
+    def _open_settings(self) -> None:
+        from .settings_page import PAGE_OBJECT_NAME
 
-    def _tab_changed(self, _index: int = 0) -> None:
-        on_presets = not self._on_custom_tab()
-        for button in self.entry_buttons:
-            button.setEnabled(on_presets)
-        self.tab_buttons[1].setEnabled(on_presets)
-        self.tab_buttons[2].setEnabled(on_presets)
-
-    def _save_tabs(self) -> None:
-        settings_mod.set_preset_tabs_text(presets.tabs_to_text(tuple(self._tabs)))
-        self._build_tabs()
-        self._tab_changed()
+        self.iface.showOptionsDialog(self.dialog, PAGE_OBJECT_NAME)
+        self._fill_saved()
 
     def _selected_url(self) -> str:
         from qgis.PyQt.QtCore import Qt
 
-        if self._on_custom_tab():
+        if self.tabs.currentIndex() == 0:
             return self.url_edit.text().strip()
-        rows = self._lists[self.tabs.currentIndex()]
-        item = rows.currentItem()
-        return str(item.data(Qt.ItemDataRole.UserRole)) if item else ""
-
-    def _ask_entry(self, title: str = "", url: str = "") -> tuple[str, str] | None:
-        from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLineEdit
-
-        box = QDialog(self.dialog)
-        box.setWindowTitle(_("Preset table"))
-        form = QFormLayout(box)
-        title_edit = QLineEdit(title)
-        url_edit = QLineEdit(url)
-        url_edit.setMinimumWidth(420)
-        form.addRow(_("Title"), title_edit)
-        form.addRow(_("URL"), url_edit)
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
-        )
-        buttons.accepted.connect(box.accept)
-        buttons.rejected.connect(box.reject)
-        form.addRow(buttons)
-        if box.exec() != QDialog.DialogCode.Accepted or not url_edit.text().strip():
-            return None
-        return title_edit.text().strip() or url_edit.text().strip(), url_edit.text().strip()
-
-    def _entry_add(self) -> None:
-        index = self.tabs.currentIndex()
-        asked = self._ask_entry()
-        if asked is None:
-            return
-        tab = self._tabs[index]
-        self._tabs[index] = presets.PresetTab(
-            tab.name, (*tab.presets, presets.Preset(asked[0], asked[1]))
-        )
-        self._save_tabs()
-
-    def _entry_edit(self) -> None:
-        index = self.tabs.currentIndex()
-        row = self._lists[index].currentRow()
-        if row < 0:
-            return
-        tab = self._tabs[index]
-        old = tab.presets[row]
-        asked = self._ask_entry(old.title, old.url)
-        if asked is None:
-            return
-        rows = old.rows if asked[1] == old.url else None
-        new = list(tab.presets)
-        new[row] = presets.Preset(asked[0], asked[1], rows)
-        self._tabs[index] = presets.PresetTab(tab.name, tuple(new))
-        self._save_tabs()
-
-    def _entry_remove(self) -> None:
-        index = self.tabs.currentIndex()
-        row = self._lists[index].currentRow()
-        if row < 0:
-            return
-        tab = self._tabs[index]
-        new = list(tab.presets)
-        del new[row]
-        self._tabs[index] = presets.PresetTab(tab.name, tuple(new))
-        self._save_tabs()
-
-    def _tab_add(self) -> None:
-        from qgis.PyQt.QtWidgets import QInputDialog
-
-        name, accepted = QInputDialog.getText(self.dialog, _("New tab"), _("Tab name"))
-        if not accepted or not name.strip():
-            return
-        self._tabs.append(presets.PresetTab(name.strip()))
-        self._save_tabs()
-        self.tabs.setCurrentIndex(len(self._tabs) - 1)
-
-    def _tab_rename(self) -> None:
-        from qgis.PyQt.QtWidgets import QInputDialog
-
-        index = self.tabs.currentIndex()
-        if self._on_custom_tab():
-            return
-        name, accepted = QInputDialog.getText(
-            self.dialog, _("Rename tab"), _("Tab name"), text=self._tabs[index].name
-        )
-        if not accepted or not name.strip():
-            return
-        self._tabs[index] = presets.PresetTab(name.strip(), self._tabs[index].presets)
-        self._save_tabs()
-
-    def _tab_delete(self) -> None:
-        from qgis.PyQt.QtWidgets import QMessageBox
-
-        index = self.tabs.currentIndex()
-        if self._on_custom_tab():
-            return
-        tab = self._tabs[index]
-        if tab.presets:
-            answer = QMessageBox.question(
-                self.dialog,
-                _("Delete tab"),
-                _("Delete the tab {name} and its {count} entries?").format(
-                    name=tab.name, count=len(tab.presets)
-                ),
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-        del self._tabs[index]
-        self._save_tabs()
+        item = self.saved_tree.currentItem()
+        if item is None:
+            return ""
+        return str(item.data(0, Qt.ItemDataRole.UserRole) or "")
 
     # -- the add flow ----------------------------------------------------
 
@@ -390,5 +251,5 @@ def _resolve_table(url: str) -> tuple[metadata.TableMetadata, str]:
         table_document = network.fetch_json(ref.metadata_url)
         return metadata.parse(table_document, source_url=ref.metadata_url), ref.title
     raise IcebergToolkitError(
-        _("{url} is not an Iceberg table or a STAC collection that names one").format(url=url)
+        _("{url} is not an Iceberg table or a STAC collection with iceberg assets").format(url=url)
     )

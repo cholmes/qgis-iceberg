@@ -18,6 +18,7 @@ class IcebergToolkitPlugin:
         self._dialog: Any = None
         self._history: Any = None
         self._browser_provider: Any = None
+        self._settings_factory: Any = None
 
     def initGui(self) -> None:
         """Add the plugin's menu entries. QGIS calls this on load."""
@@ -40,6 +41,10 @@ class IcebergToolkitPlugin:
 
         self._browser_provider = IcebergDataItemProvider()
         QgsApplication.dataItemProviderRegistry().addProvider(self._browser_provider)
+        from .gui.settings_page import SettingsPageFactory
+
+        self._settings_factory = SettingsPageFactory()
+        self.iface.registerOptionsWidgetFactory(self._settings_factory)
         self.iface.projectRead.connect(self._restore_lost)
 
     def unload(self) -> None:
@@ -48,6 +53,9 @@ class IcebergToolkitPlugin:
 
         with suppress(TypeError, RuntimeError):
             self.iface.projectRead.disconnect(self._restore_lost)
+        if self._settings_factory is not None:
+            self.iface.unregisterOptionsWidgetFactory(self._settings_factory)
+            self._settings_factory = None
         if self._browser_provider is not None:
             from qgis.core import QgsApplication
 

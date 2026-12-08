@@ -34,15 +34,16 @@ python scripts/dev_install.py   # symlinks the plugin into your QGIS profile(s)
 ```
 
 Restart QGIS, enable **Iceberg Toolkit** in the Plugin Manager, then hit the
-toolbar button (or *Plugins ▸ Iceberg Toolkit ▸ Add Iceberg Table…*). The dialog
-opens on tabs of ready-to-load public tables — the
+toolbar button (or *Plugins ▸ Iceberg Toolkit ▸ Add Iceberg Table…*). Paste a
+raw Iceberg `metadata.json` URL or a STAC collection with iceberg assets, or
+switch to the *Saved tables* tab for ready-to-load public tables — the
 [iceberg-testbed](https://data.source.coop/portolan-mirrors/iceberg-testbed/catalog.json)
 singles, its versioned tables, and the
-[iceberg-go geo test fixtures](https://data.source.coop/c-loftus/iceberg-geo-test-fixtures/catalog.json) —
-and every tab is yours to edit: add, rename, and remove tabs and entries. The
-*Custom URL* tab takes either a raw Iceberg `metadata.json` URL or a STAC
-collection that names one. For big tables, check *Only the current map view*
-and/or set a row limit; the testbed's largest table has 58 million rows.
+[iceberg-go geo test fixtures](https://data.source.coop/c-loftus/iceberg-geo-test-fixtures/catalog.json).
+The saved tables are yours: edit groups and entries on the plugin's page in
+*Settings ▸ Options* (the gear button in the dialog takes you there). For big
+tables, check *Only the current map view* and/or set a row limit; the testbed's
+largest table has 58 million rows.
 
 Have a real Iceberg catalog (Polaris, Lakekeeper, Cloudflare R2 Data Catalog,
 S3 Tables, ...)? In the Browser panel, right-click **Iceberg Catalogs ▸ New
