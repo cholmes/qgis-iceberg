@@ -7,7 +7,7 @@ from typing import Any
 from ..core import catalog, metadata, query
 from ..core.errors import IcebergToolkitError
 from ..core.i18n import _
-from ..qgis_io import duckdb_env, iceberg_layer, network, tasks
+from ..qgis_io import duckdb_env, duckdb_install, iceberg_layer, network, tasks
 from ..qgis_io.runner import Runner
 
 
@@ -57,6 +57,11 @@ class AddTableDialog:
         buttons.button(QDialogButtonBox.StandardButton.Ok).setText(_("Add"))
         buttons.accepted.connect(self._add)
         buttons.rejected.connect(self.dialog.reject)
+        self.install_button = buttons.addButton(
+            _("Install DuckDB"), QDialogButtonBox.ButtonRole.ActionRole
+        )
+        self.install_button.clicked.connect(self._install)
+        self.install_button.hide()
         form.addRow(buttons)
         self.buttons = buttons
 
@@ -76,7 +81,9 @@ class AddTableDialog:
             backend = duckdb_env.probe()
         except IcebergToolkitError as error:
             self.info.setText(str(error))
+            self.install_button.show()
             return
+        self.install_button.hide()
         self._set_busy(True, _("Reading table metadata…"))
         bbox = self._canvas_bbox() if self.canvas_only.isChecked() else None
         limit = self.limit_box.value() or None
@@ -90,6 +97,34 @@ class AddTableDialog:
         task = tasks.make_task(_("Iceberg: load table"), work)
         task.on_cancel = runner.cancel
         tasks.submit(task, self._done)
+
+    def _install(self) -> None:
+        self.install_button.setEnabled(False)
+        self._set_busy(True, _("Installing DuckDB… this can take a minute."))
+        holder: dict[str, Any] = {}
+
+        def work() -> tuple[duckdb_env.Backend, str]:
+            def report(fraction: float) -> None:
+                holder["task"].setProgress(fraction * 100)
+
+            return duckdb_install.install(duckdb_install.managed_dir(), progress=report)
+
+        task = tasks.make_task(_("Iceberg: install DuckDB"), work)
+        holder["task"] = task
+        tasks.submit(task, self._install_done)
+
+    def _install_done(self, task: Any) -> None:
+        self._set_busy(False, "")
+        self.install_button.setEnabled(True)
+        if task.error is not None:
+            self.info.setText(_("Install failed: {error}").format(error=task.error))
+            return
+        backend, notes = task.result
+        self.install_button.hide()
+        version = ".".join(str(part) for part in backend.version)
+        self.info.setText((notes or "") + _("DuckDB {version} is ready.").format(version=version))
+        if self.url_edit.text().strip():
+            self._add()
 
     def _done(self, task: Any) -> None:
         self._set_busy(False, "")

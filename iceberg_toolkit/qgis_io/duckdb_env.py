@@ -72,9 +72,9 @@ def cli_version(path: str) -> tuple[int, ...]:
     return parse_version(done.stdout or "")
 
 
-def probe_cli(configured: str = "") -> Backend | None:
-    """The CLI backend: the configured path first, then PATH."""
-    candidates = [configured] if configured else []
+def probe_cli(configured: str = "", managed: str = "") -> Backend | None:
+    """The CLI backend: the configured path, the plugin-installed one, then PATH."""
+    candidates = [path for path in (configured, managed) if path]
     found = shutil.which("duckdb")
     if found:
         candidates.append(found)
@@ -95,11 +95,13 @@ def probe(root: str = settings_mod.ROOT) -> Backend:
     backend = probe_inprocess()
     if backend is not None:
         return backend
-    backend = probe_cli(settings_mod.duckdb_cli_path(root))
+    from . import duckdb_install
+
+    backend = probe_cli(settings_mod.duckdb_cli_path(root), duckdb_install.managed_cli_path())
     if backend is not None:
         return backend
     raise NoBackendError(
-        "No DuckDB 2.0 or newer found. Install the duckdb command-line "
-        "binary from duckdb.org and set its path in the Iceberg Toolkit "
-        "settings, or pip-install duckdb>=2.0 into QGIS's Python."
+        "No DuckDB 2.0 or newer found. Choose Install DuckDB to set one "
+        "up automatically, or install the duckdb command-line binary from "
+        "duckdb.org and set its path in the Iceberg Toolkit settings."
     )
