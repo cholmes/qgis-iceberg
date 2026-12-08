@@ -12,6 +12,12 @@
 - One-click DuckDB install: pip into QGIS's Python where that works, with an
   automatic fallback (and the only path on macOS) that downloads the official
   duckdb CLI from a pinned release and verifies its SHA-256 before use.
+- Project save/restore: layers remember their table, snapshot, and scope; a
+  saved project whose scratch GeoPackage is gone re-materializes its layers
+  on open.
+- Snapshot History dock: list a layer's snapshots with operations, row
+  counts, and tags; open any snapshot as a read-only time-travel layer;
+  diff two snapshots into green/yellow/red added/changed/removed layers.
 
 ## v0.0.1
 
