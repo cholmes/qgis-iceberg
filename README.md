@@ -17,7 +17,7 @@ against real tables; export and editing are designed but not built. The roadmap:
 |---|---|
 | v0.1 | Open a table by `metadata.json` or STAC URL, scoped to an extent, as a local layer — with one-click DuckDB setup and project save/restore |
 | v0.2 | Snapshot history panel, time travel, two-snapshot map diffs; preset table tabs; Iceberg REST catalog browsing in the Browser panel |
-| v0.3 | Export QGIS layers to Iceberg v3 tables and publish to S3 (via [geoparquet-io](https://github.com/geoparquet/geoparquet-io)) |
+| v0.3 | Export QGIS layers to Iceberg v3 tables (local export done); publish to S3 / Source Cooperative (next) |
 | v0.4 | Versioned editing: check out a snapshot, edit with normal QGIS tools, commit as a new snapshot |
 
 Versioning model: linear snapshots plus tags (no branches). Restores and reverts always

@@ -23,6 +23,11 @@
   edited on the plugin's own page in Settings > Options (the dialog's
   gear button opens it). The options page also holds the DuckDB CLI
   path.
+- Export: *Export Layer to Iceberg…* (menu and vector-layer context
+  menu) writes any QGIS vector layer as a static, catalog-free Iceberg
+  v3 table on disk - saved to GeoPackage, written by DuckDB's Iceberg
+  writer through either backend, verified by parsing the metadata it
+  wrote. Zstd by default.
 - Iceberg REST catalog browsing: an "Iceberg Catalogs" entry in the
   Browser panel; save a connection (URI, optional warehouse and bearer
   token), expand namespaces, double-click a table to load it.

@@ -15,8 +15,10 @@ class IcebergToolkitPlugin:
         self.iface = iface
         self.action: Any = None
         self.history_action: Any = None
+        self.export_action: Any = None
         self._dialog: Any = None
         self._history: Any = None
+        self._export: Any = None
         self._browser_provider: Any = None
         self._settings_factory: Any = None
 
@@ -35,6 +37,14 @@ class IcebergToolkitPlugin:
         self.history_action = QAction(_("Snapshot History"), self.iface.mainWindow())
         self.history_action.triggered.connect(self._open_history)
         self.iface.addPluginToMenu(_("Iceberg Toolkit"), self.history_action)
+        self.export_action = QAction(_("Export Layer to Iceberg…"), self.iface.mainWindow())
+        self.export_action.triggered.connect(self._open_export)
+        self.iface.addPluginToMenu(_("Iceberg Toolkit"), self.export_action)
+        from qgis.core import QgsMapLayerType
+
+        self.iface.addCustomActionForLayerType(
+            self.export_action, _("Iceberg Toolkit"), QgsMapLayerType.VectorLayer, True
+        )
         from qgis.core import QgsApplication
 
         from .gui.browser import IcebergDataItemProvider
@@ -64,18 +74,27 @@ class IcebergToolkitPlugin:
             self._browser_provider = None
         if self.action is not None:
             self.iface.removeToolBarIcon(self.action)
-        for action in (self.action, self.history_action):
+        if self.export_action is not None:
+            from contextlib import suppress as _suppress
+
+            with _suppress(TypeError, RuntimeError):
+                self.iface.removeCustomActionForLayerType(self.export_action)
+        for action in (self.action, self.history_action, self.export_action):
             if action is not None:
                 self.iface.removePluginMenu(_("Iceberg Toolkit"), action)
                 action.deleteLater()
         self.action = None
         self.history_action = None
+        self.export_action = None
         if self._dialog is not None:
             self._dialog.dialog.deleteLater()
             self._dialog = None
         if self._history is not None:
             self._history.unload()
             self._history = None
+        if self._export is not None:
+            self._export.dialog.deleteLater()
+            self._export = None
 
     def _open(self) -> None:
         """Open the add-table dialog."""
@@ -84,6 +103,14 @@ class IcebergToolkitPlugin:
         if self._dialog is None:
             self._dialog = AddTableDialog(self.iface)
         self._dialog.show()
+
+    def _open_export(self) -> None:
+        """Open the export dialog."""
+        from .gui.export_dialog import ExportDialog
+
+        if self._export is None:
+            self._export = ExportDialog(self.iface)
+        self._export.show()
 
     def _open_history(self) -> None:
         """Open the snapshot history dock."""
