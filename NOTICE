@@ -17,5 +17,10 @@ This product includes code adapted from:
   add_user_site_packages, failure advice), adapted from its
   gpq_downloader/qgis_io/duckdb_setup.py.
 
+- Apache Iceberg (https://iceberg.apache.org, Apache-2.0): the plugin icon
+  iceberg_toolkit/icon.svg is the Iceberg mark extracted from the project's
+  official logo SVG. Apache Iceberg and its logo are trademarks of the
+  Apache Software Foundation; this plugin is not an ASF project.
+
 Files adapted from another project carry an attribution comment under their
 module docstring.
