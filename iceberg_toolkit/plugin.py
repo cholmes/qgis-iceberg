@@ -1,9 +1,10 @@
-"""The plugin object QGIS drives: menu wiring and teardown."""
+"""The plugin object QGIS drives: menu wiring, project restore, teardown."""
 
 from __future__ import annotations
 
 from typing import Any
 
+from .core.errors import IcebergToolkitError
 from .core.i18n import _
 
 
@@ -22,9 +23,14 @@ class IcebergToolkitPlugin:
         self.action = QAction(_("Add Iceberg Table…"), self.iface.mainWindow())
         self.action.triggered.connect(self._open)
         self.iface.addPluginToMenu(_("Iceberg Toolkit"), self.action)
+        self.iface.projectRead.connect(self._restore_lost)
 
     def unload(self) -> None:
         """Remove everything initGui added. QGIS calls this on unload."""
+        from contextlib import suppress
+
+        with suppress(TypeError, RuntimeError):
+            self.iface.projectRead.disconnect(self._restore_lost)
         if self.action is not None:
             self.iface.removePluginMenu(_("Iceberg Toolkit"), self.action)
             self.action.deleteLater()
@@ -40,3 +46,60 @@ class IcebergToolkitPlugin:
         if self._dialog is None:
             self._dialog = AddTableDialog(self.iface)
         self._dialog.show()
+
+    # -- project restore ---------------------------------------------------
+
+    def _restore_lost(self) -> None:
+        """Re-materialize our layers whose scratch GeoPackage is gone."""
+        from qgis.core import Qgis, QgsProject
+
+        from .qgis_io import duckdb_env, iceberg_layer, tasks
+        from .qgis_io.runner import Runner
+
+        lost = [
+            (layer_id, iceberg_layer.saved_layer(layer))
+            for layer_id, layer in QgsProject.instance().mapLayers().items()
+            if iceberg_layer.needs_restore(layer)
+        ]
+        if not lost:
+            return
+        try:
+            backend = duckdb_env.probe()
+        except IcebergToolkitError as error:
+            self.iface.messageBar().pushMessage(
+                _("Iceberg Toolkit"),
+                _("{count} Iceberg layer(s) need re-materializing, but: {error}").format(
+                    count=len(lost), error=error
+                ),
+                level=Qgis.MessageLevel.Warning,
+            )
+            return
+        runner = Runner(backend)
+
+        def work() -> list[tuple[str, iceberg_layer.Materialized]]:
+            return [(layer_id, iceberg_layer.restore(runner, saved)) for layer_id, saved in lost]
+
+        def done(task: Any) -> None:
+            if task.error is not None:
+                self.iface.messageBar().pushMessage(
+                    _("Iceberg Toolkit"),
+                    _("Could not restore Iceberg layers: {error}").format(error=task.error),
+                    level=Qgis.MessageLevel.Warning,
+                )
+                return
+            project = QgsProject.instance()
+            for layer_id, made in task.result:
+                layer = project.mapLayer(layer_id)
+                if layer is not None:
+                    iceberg_layer.reopen(layer, made)
+            self.iface.messageBar().pushMessage(
+                _("Iceberg Toolkit"),
+                _("Restored {count} Iceberg layer(s) from their tables.").format(
+                    count=len(task.result)
+                ),
+                level=Qgis.MessageLevel.Success,
+            )
+
+        task = tasks.make_task(_("Iceberg: restore layers"), work)
+        task.on_cancel = runner.cancel
+        tasks.submit(task, done)

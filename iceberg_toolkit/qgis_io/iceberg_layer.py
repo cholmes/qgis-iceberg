@@ -2,8 +2,10 @@
 
 The pattern follows portolan-registry-qgis's parquet_layer.py: DuckDB
 writes a local GeoPackage, QGIS opens it with the ogr provider, and the
-layer's custom properties remember where it came from. Project
-save/restore lands in v0.2.
+layer's custom properties remember where it came from and what scope was
+read. A saved project whose scratch copy is gone gets re-materialized
+from those properties (:func:`needs_restore`, :func:`restore`,
+:func:`reopen`).
 """
 
 from __future__ import annotations
@@ -15,7 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ..core import query
+from ..core import metadata, query
+from . import network
 from . import settings as settings_mod
 
 if TYPE_CHECKING:
@@ -25,12 +28,28 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Materialized:
-    """What a finished materialization produced."""
+    """What a finished materialization produced, and the scope it read."""
 
     gpkg_path: str
     layer_name: str
     metadata_url: str
     snapshot_id: int | None
+    bbox: query.BBox | None = None
+    limit: int | None = None
+    srs: str | None = None
+    title: str = ""
+
+
+@dataclass(frozen=True)
+class SavedLayer:
+    """What a saved project keeps of a layer, read back from its properties."""
+
+    metadata_url: str
+    snapshot_id: int | None
+    bbox: query.BBox | None
+    limit: int | None
+    srs: str | None
+    title: str
 
 
 def scratch_folder() -> Path:
@@ -102,7 +121,58 @@ def materialize(runner: Runner, spec: query.ScanSpec, title: str, srs: str | Non
         layer_name=layer_name,
         metadata_url=spec.metadata_url,
         snapshot_id=spec.snapshot_id,
+        bbox=spec.bbox,
+        limit=spec.limit,
+        srs=srs,
+        title=title,
     )
+
+
+# -- scope round-trip (pure, so it tests headless) ------------------------
+
+
+def scope_text(made: Materialized) -> str:
+    """The SCOPE property value that lets :func:`restore` repeat this read."""
+    box = made.bbox
+    return json.dumps(
+        {
+            "bbox": [box.xmin, box.ymin, box.xmax, box.ymax] if box else None,
+            "limit": made.limit,
+            "srs": made.srs,
+            "title": made.title or made.layer_name,
+        }
+    )
+
+
+def saved_from_text(metadata_url: str, snapshot_text: str, scope: str) -> SavedLayer:
+    """Rebuild a :class:`SavedLayer` from property text, tolerating old or odd values."""
+    fields: dict[str, Any] = {}
+    if scope:
+        try:
+            parsed = json.loads(scope)
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, dict):
+            fields = parsed
+    box = fields.get("bbox")
+    bbox = (
+        query.BBox(*(float(side) for side in box))
+        if isinstance(box, list) and len(box) == 4
+        else None
+    )
+    limit = fields.get("limit")
+    srs = fields.get("srs")
+    return SavedLayer(
+        metadata_url=metadata_url,
+        snapshot_id=int(snapshot_text) if snapshot_text.strip().isdigit() else None,
+        bbox=bbox,
+        limit=int(limit) if isinstance(limit, int) else None,
+        srs=str(srs) if isinstance(srs, str) else None,
+        title=str(fields.get("title") or ""),
+    )
+
+
+# -- loading and restoring ------------------------------------------------
 
 
 def load(iface: Any, made: Materialized) -> Any:
@@ -111,10 +181,60 @@ def load(iface: Any, made: Materialized) -> Any:
 
     source = f"{made.gpkg_path}|layername={made.layer_name}"
     layer = QgsVectorLayer(source, made.layer_name, "ogr")
-    settings_mod.set_layer_property(layer, settings_mod.METADATA_URL, made.metadata_url)
-    if made.snapshot_id is not None:
-        settings_mod.set_layer_property(layer, settings_mod.SNAPSHOT_ID, str(made.snapshot_id))
-    settings_mod.set_layer_property(layer, settings_mod.SCOPE, json.dumps({"gpkg": made.gpkg_path}))
+    _tag(layer, made)
     QgsProject.instance().addMapLayer(layer)
     _ = iface
     return layer
+
+
+def _tag(layer: Any, made: Materialized) -> None:
+    settings_mod.set_layer_property(layer, settings_mod.METADATA_URL, made.metadata_url)
+    snapshot = str(made.snapshot_id) if made.snapshot_id is not None else ""
+    settings_mod.set_layer_property(layer, settings_mod.SNAPSHOT_ID, snapshot)
+    settings_mod.set_layer_property(layer, settings_mod.SCOPE, scope_text(made))
+
+
+def saved_layer(layer: Any) -> SavedLayer:
+    """What :func:`restore` needs, read from ``layer``'s custom properties."""
+    return saved_from_text(
+        settings_mod.layer_property(layer, settings_mod.METADATA_URL),
+        settings_mod.layer_property(layer, settings_mod.SNAPSHOT_ID),
+        settings_mod.layer_property(layer, settings_mod.SCOPE),
+    )
+
+
+def source_path(layer: Any) -> Path | None:
+    """The file behind an ogr layer, or None."""
+    from qgis.core import QgsProviderRegistry
+
+    decoded = QgsProviderRegistry.instance().decodeUri("ogr", layer.source()).get("path")
+    return Path(decoded) if decoded else None
+
+
+def needs_restore(layer: Any) -> bool:
+    """Whether ``layer`` is one of ours whose scratch GeoPackage is gone."""
+    if not settings_mod.layer_property(layer, settings_mod.METADATA_URL):
+        return False
+    if getattr(layer, "providerType", lambda: "")() != "ogr":
+        return False
+    path = source_path(layer)
+    return path is not None and not path.exists()
+
+
+def restore(runner: Runner, saved: SavedLayer) -> Materialized:
+    """Materialize a saved layer's scope again. Blocking; run inside a task."""
+    document = network.fetch_json(saved.metadata_url)
+    table = metadata.parse(document, source_url=saved.metadata_url)
+    snapshot_id = saved.snapshot_id
+    if snapshot_id is not None and table.snapshot(snapshot_id) is None:
+        snapshot_id = None  # the pinned snapshot expired; read the head
+    spec = build_spec(table, snapshot_id=snapshot_id, bbox=saved.bbox, limit=saved.limit)
+    srs = saved.srs or srs_of(table)
+    return materialize(runner, spec, saved.title or "iceberg_table", srs)
+
+
+def reopen(layer: Any, made: Materialized) -> None:
+    """Point a restored layer at its new copy. Call on the main thread."""
+    layer.setDataSource(f"{made.gpkg_path}|layername={made.layer_name}", layer.name(), "ogr")
+    _tag(layer, made)
+    layer.triggerRepaint()
