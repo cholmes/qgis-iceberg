@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Read path: open a table from a `metadata.json` or STAC collection URL via
+  *Layer ▸ Add Iceberg Table…*, scoped by canvas extent and row limit, loaded
+  as a local GeoPackage layer. Time travel plumbing (`snapshot_from_id`) is in
+  place for the v0.2 history panel.
+- Two DuckDB backends behind one cancellable runner: in-process (Windows,
+  Linux) and CLI sidecar (macOS, or anywhere a `duckdb` >= 2.0 binary is
+  configured or on PATH).
+- One-click DuckDB install: pip into QGIS's Python where that works, with an
+  automatic fallback (and the only path on macOS) that downloads the official
+  duckdb CLI from a pinned release and verifies its SHA-256 before use.
+
 ## v0.0.1
 
 - Repository skeleton: `core`/`committer`/`qgis_io`/`gui` split with

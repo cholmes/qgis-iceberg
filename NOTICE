@@ -10,6 +10,12 @@ This product includes code adapted from:
   configuration, and CI workflows.
 - geoparquet-io (https://github.com/geoparquet/geoparquet-io), Apache-2.0:
   vendored embeddable core (iceberg_toolkit/_gpio_vendor/, from v0.3).
+- qgis_plugin_gpq_downloader (https://github.com/cholmes/qgis_plugin_gpq_downloader),
+  GPL-2.0-or-later, relicensed for this project by its copyright holder (the
+  author of this repository) on 2026-12-08: the pip-into-QGIS-Python machinery
+  in iceberg_toolkit/qgis_io/duckdb_install.py (python_executable, pip_command,
+  add_user_site_packages, failure advice), adapted from its
+  gpq_downloader/qgis_io/duckdb_setup.py.
 
 Files adapted from another project carry an attribution comment under their
 module docstring.

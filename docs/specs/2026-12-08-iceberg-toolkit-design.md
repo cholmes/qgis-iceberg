@@ -91,5 +91,6 @@ Apache-2.0 and flow freely. qgis_plugin_gpq_downloader is **GPL-2.0-or-later**;
 its copyright holder (the author of this repo) agreed on 2026-12-08 to relicense
 its code for use here as needed. Any commit that adapts a gpq_downloader file
 names that file and cites this decision, so the provenance stays auditable.
-So far nothing was copied from it: `qgis_io/tasks.py` and `duckdb_env.py` were
-written fresh from the patterns.
+`qgis_io/tasks.py` and `duckdb_env.py` were written fresh from the patterns;
+`qgis_io/duckdb_install.py` adapts its `duckdb_setup.py` pip machinery under
+this agreement (also recorded in NOTICE and that commit's message).
