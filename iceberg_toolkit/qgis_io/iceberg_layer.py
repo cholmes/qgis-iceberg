@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..core import metadata, query
+from ..core.errors import MetadataError
 from . import network
 from . import settings as settings_mod
 
@@ -226,8 +227,11 @@ def restore(runner: Runner, saved: SavedLayer) -> Materialized:
     document = network.fetch_json(saved.metadata_url)
     table = metadata.parse(document, source_url=saved.metadata_url)
     snapshot_id = saved.snapshot_id
-    if snapshot_id is not None and table.snapshot(snapshot_id) is None:
-        snapshot_id = None  # the pinned snapshot expired; read the head
+    if snapshot_id is not None:
+        try:
+            table.snapshot(snapshot_id)
+        except MetadataError:
+            snapshot_id = None  # the pinned snapshot expired; read the head
     spec = build_spec(table, snapshot_id=snapshot_id, bbox=saved.bbox, limit=saved.limit)
     srs = saved.srs or srs_of(table)
     return materialize(runner, spec, saved.title or "iceberg_table", srs)

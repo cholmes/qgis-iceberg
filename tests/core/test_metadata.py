@@ -165,3 +165,17 @@ def test_falls_back_to_the_last_schema_when_no_current_id_is_named():
         }
     )
     assert table.columns[0].name == "b"
+
+
+def test_columns_at_returns_the_snapshot_schema(airports):
+    first = airports.snapshots[0]
+    names_then = {column.name for column in airports.columns_at(first.snapshot_id)}
+    names_now = {column.name for column in airports.columns}
+    assert "review_note" in names_now
+    assert "review_note" not in names_then
+    last = airports.snapshots[-1]
+    assert airports.columns_at(last.snapshot_id) == airports.columns
+
+
+def test_columns_at_falls_back_to_the_current_columns(airports):
+    assert airports.columns_at(999) == airports.columns

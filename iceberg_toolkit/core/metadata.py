@@ -137,7 +137,27 @@ class TableMetadata:
         """The schema's row-identity field ids, for diffing; often empty."""
         return self._identifier_ids
 
+    def columns_at(self, snapshot_id: int) -> tuple[Column, ...]:
+        """The columns a snapshot's reads return.
+
+        Time travel reads with the schema the snapshot was written under,
+        so an old snapshot can lack columns the current schema has. Falls
+        back to the current columns when the snapshot or its schema is
+        unknown.
+        """
+        try:
+            snap = self.snapshot(snapshot_id)
+        except MetadataError:
+            return self.columns
+        if snap.schema_id is None:
+            return self.columns
+        for schema_id, columns in self._schema_columns:
+            if schema_id == snap.schema_id:
+                return columns
+        return self.columns
+
     _identifier_ids: tuple[int, ...] = ()
+    _schema_columns: tuple[tuple[int, tuple[Column, ...]], ...] = ()
 
 
 def parse(document: Json, source_url: str | None = None) -> TableMetadata:
@@ -155,14 +175,11 @@ def parse(document: Json, source_url: str | None = None) -> TableMetadata:
         raise MetadataError("not an Iceberg table metadata document")
     schema = _current_schema(document)
     identifier_ids = tuple(schema.get("identifier-field-ids", ()))
-    columns = tuple(
-        Column(
-            field_id=int(f["id"]),
-            name=str(f["name"]),
-            type=f["type"],
-            required=bool(f.get("required", False)),
-        )
-        for f in schema.get("fields", ())
+    columns = _columns_of(schema)
+    schema_columns = tuple(
+        (int(s["schema-id"]), _columns_of(s))
+        for s in document.get("schemas", ())
+        if s.get("schema-id") is not None
     )
     snapshots = tuple(
         Snapshot(
@@ -193,7 +210,20 @@ def parse(document: Json, source_url: str | None = None) -> TableMetadata:
         source_url=source_url,
     )
     object.__setattr__(table, "_identifier_ids", identifier_ids)
+    object.__setattr__(table, "_schema_columns", schema_columns)
     return table
+
+
+def _columns_of(schema: Json) -> tuple[Column, ...]:
+    return tuple(
+        Column(
+            field_id=int(f["id"]),
+            name=str(f["name"]),
+            type=f["type"],
+            required=bool(f.get("required", False)),
+        )
+        for f in schema.get("fields", ())
+    )
 
 
 def _current_schema(document: Json) -> Json:

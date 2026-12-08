@@ -11,7 +11,7 @@ import urllib.request
 
 import pytest
 
-from iceberg_toolkit.core import catalog, metadata, query
+from iceberg_toolkit.core import catalog, diff, metadata, query
 from iceberg_toolkit.qgis_io import duckdb_env
 from iceberg_toolkit.qgis_io.runner import Runner
 
@@ -58,6 +58,28 @@ def test_time_travel_sees_different_counts(runner):
         rows = runner.run(list(query.session_setup_sql()), query.count_sql(spec))
         counts.append(rows[0][0])
     assert counts[0] != counts[1]
+
+
+def test_diffs_two_snapshots_of_the_versioned_table(runner):
+    table = resolve(VERSIONED)
+    spec = diff.DiffSpec(
+        metadata_url=table.source_url or "",
+        old_snapshot_id=table.snapshots[0].snapshot_id,
+        new_snapshot_id=table.snapshots[-1].snapshot_id,
+        # Compare only columns both snapshots' schemas hold: time travel
+        # reads an old snapshot with its own schema (columns_at).
+        key_columns=("id",),
+        compare_columns=("name", "geometry"),
+    )
+    setup = list(query.session_setup_sql())
+    (counts,) = runner.run(setup, diff.summary_sql(spec))
+    added, removed, changed = counts
+    # The history holds appends and a delete between these two snapshots.
+    assert added > 0
+    assert removed > 0
+    assert changed >= 0
+    (added_rows,) = runner.run(setup, f"SELECT count(*) FROM ({diff.added_sql(spec)})")
+    assert added_rows[0] == added
 
 
 def test_materializes_a_geopackage(runner, tmp_path):
