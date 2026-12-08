@@ -21,6 +21,7 @@ class IcebergToolkitPlugin:
         self._export: Any = None
         self._browser_provider: Any = None
         self._settings_factory: Any = None
+        self._drop_handler: Any = None
 
     def initGui(self) -> None:
         """Add the plugin's menu entries. QGIS calls this on load."""
@@ -55,6 +56,10 @@ class IcebergToolkitPlugin:
 
         self._settings_factory = SettingsPageFactory()
         self.iface.registerOptionsWidgetFactory(self._settings_factory)
+        from .gui.drop import IcebergDropHandler
+
+        self._drop_handler = IcebergDropHandler(self._open_with_url)
+        self.iface.registerCustomDropHandler(self._drop_handler)
         self.iface.projectRead.connect(self._restore_lost)
 
     def unload(self) -> None:
@@ -63,22 +68,9 @@ class IcebergToolkitPlugin:
 
         with suppress(TypeError, RuntimeError):
             self.iface.projectRead.disconnect(self._restore_lost)
-        if self._settings_factory is not None:
-            self.iface.unregisterOptionsWidgetFactory(self._settings_factory)
-            self._settings_factory = None
-        if self._browser_provider is not None:
-            from qgis.core import QgsApplication
-
-            # removeProvider() deletes the provider it is handed.
-            QgsApplication.dataItemProviderRegistry().removeProvider(self._browser_provider)
-            self._browser_provider = None
+        self._unload_registries()
         if self.action is not None:
             self.iface.removeToolBarIcon(self.action)
-        if self.export_action is not None:
-            from contextlib import suppress as _suppress
-
-            with _suppress(TypeError, RuntimeError):
-                self.iface.removeCustomActionForLayerType(self.export_action)
         for action in (self.action, self.history_action, self.export_action):
             if action is not None:
                 self.iface.removePluginMenu(_("Iceberg Toolkit"), action)
@@ -96,6 +88,26 @@ class IcebergToolkitPlugin:
             self._export.dialog.deleteLater()
             self._export = None
 
+    def _unload_registries(self) -> None:
+        """Take back the drop handler, options page, and Browser provider."""
+        from contextlib import suppress
+
+        if self._drop_handler is not None:
+            self.iface.unregisterCustomDropHandler(self._drop_handler)
+            self._drop_handler = None
+        if self._settings_factory is not None:
+            self.iface.unregisterOptionsWidgetFactory(self._settings_factory)
+            self._settings_factory = None
+        if self.export_action is not None:
+            with suppress(TypeError, RuntimeError):
+                self.iface.removeCustomActionForLayerType(self.export_action)
+        if self._browser_provider is not None:
+            from qgis.core import QgsApplication
+
+            # removeProvider() deletes the provider it is handed.
+            QgsApplication.dataItemProviderRegistry().removeProvider(self._browser_provider)
+            self._browser_provider = None
+
     def _open(self) -> None:
         """Open the add-table dialog."""
         from .gui.add_dialog import AddTableDialog
@@ -103,6 +115,14 @@ class IcebergToolkitPlugin:
         if self._dialog is None:
             self._dialog = AddTableDialog(self.iface)
         self._dialog.show()
+
+    def _open_with_url(self, url: str) -> None:
+        """Open the add dialog prefilled with a dropped link."""
+        from .gui.add_dialog import AddTableDialog
+
+        if self._dialog is None:
+            self._dialog = AddTableDialog(self.iface)
+        self._dialog.show_with_url(url)
 
     def _open_export(self) -> None:
         """Open the export dialog."""

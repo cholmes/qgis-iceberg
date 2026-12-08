@@ -94,3 +94,13 @@ def test_bad_row_count_is_dropped():
     got = catalog.classify(document, BASE)
     assert got.table is not None
     assert got.table.row_count is None
+
+
+def test_dropped_links_are_recognized():
+    assert catalog.looks_like_table_link("https://x/t/metadata/v3.metadata.json")
+    assert catalog.looks_like_table_link("https://x/t/collection.json?sig=abc")
+    assert catalog.looks_like_table_link("/tmp/table/metadata/00001-a.metadata.json")
+    assert catalog.looks_like_table_link("https://x/cat/catalog.json")
+    assert not catalog.looks_like_table_link("https://x/readme.html")
+    assert not catalog.looks_like_table_link("https://x/data.parquet")
+    assert not catalog.looks_like_table_link("")

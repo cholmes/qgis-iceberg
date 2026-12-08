@@ -113,6 +113,12 @@ class AddTableDialog:
         self.dialog.show()
         self.dialog.raise_()
 
+    def show_with_url(self, url: str) -> None:
+        """Open the dialog prefilled with ``url``, on the URL tab."""
+        self.url_edit.setText(url)
+        self.tabs.setCurrentIndex(0)
+        self.show()
+
     def _say(self, message: str) -> None:
         """Show ``message`` and grow the dialog to fit it.
 

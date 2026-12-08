@@ -115,3 +115,14 @@ def _maybe_int(value: Any) -> int | None:
         return None if value is None else int(value)
     except (TypeError, ValueError):
         return None
+
+
+def looks_like_table_link(text: str) -> bool:
+    """Whether dropped text plausibly points at an Iceberg table.
+
+    A table's own ``*.metadata.json``, or a STAC ``collection.json`` /
+    ``catalog.json`` that can name one. Query strings are tolerated.
+    """
+    path = text.strip().split("?", 1)[0].rstrip("/")
+    name = path.rsplit("/", 1)[-1].lower()
+    return name.endswith(".metadata.json") or name in ("collection.json", "catalog.json")
