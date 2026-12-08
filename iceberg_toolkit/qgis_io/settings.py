@@ -32,6 +32,20 @@ def set_duckdb_cli_path(path: str, root: str = ROOT) -> None:
     QgsSettings().setValue(f"{root}/duckdb_cli_path", path)
 
 
+def preset_tabs_text(root: str = ROOT) -> str:
+    """The stored preset-tabs JSON, or empty for never saved."""
+    from qgis.core import QgsSettings
+
+    return str(QgsSettings().value(f"{root}/preset_tabs", "") or "")
+
+
+def set_preset_tabs_text(text: str, root: str = ROOT) -> None:
+    """Remember the preset-tabs JSON."""
+    from qgis.core import QgsSettings
+
+    QgsSettings().setValue(f"{root}/preset_tabs", text)
+
+
 def layer_property(layer: Any, key: str, prefix: str = PROPERTY_PREFIX) -> str:
     """Read this plugin's custom property ``key`` from ``layer``."""
     return str(layer.customProperty(prefix + key, "") or "")

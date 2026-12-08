@@ -20,11 +20,16 @@ class IcebergToolkitPlugin:
 
     def initGui(self) -> None:
         """Add the plugin's menu entries. QGIS calls this on load."""
+        from pathlib import Path
+
+        from qgis.PyQt.QtGui import QIcon
         from qgis.PyQt.QtWidgets import QAction
 
-        self.action = QAction(_("Add Iceberg Table…"), self.iface.mainWindow())
+        icon = QIcon(str(Path(__file__).parent / "icon.svg"))
+        self.action = QAction(icon, _("Add Iceberg Table…"), self.iface.mainWindow())
         self.action.triggered.connect(self._open)
         self.iface.addPluginToMenu(_("Iceberg Toolkit"), self.action)
+        self.iface.addToolBarIcon(self.action)
         self.history_action = QAction(_("Snapshot History"), self.iface.mainWindow())
         self.history_action.triggered.connect(self._open_history)
         self.iface.addPluginToMenu(_("Iceberg Toolkit"), self.history_action)
@@ -36,6 +41,8 @@ class IcebergToolkitPlugin:
 
         with suppress(TypeError, RuntimeError):
             self.iface.projectRead.disconnect(self._restore_lost)
+        if self.action is not None:
+            self.iface.removeToolBarIcon(self.action)
         for action in (self.action, self.history_action):
             if action is not None:
                 self.iface.removePluginMenu(_("Iceberg Toolkit"), action)
