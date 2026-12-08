@@ -70,18 +70,28 @@ class AddTableDialog:
         self.dialog.show()
         self.dialog.raise_()
 
+    def _say(self, message: str) -> None:
+        """Show ``message`` and grow the dialog to fit it.
+
+        A word-wrapped label set after the dialog has sized itself does
+        not make the dialog taller on its own; long error messages were
+        clipped without the adjustSize.
+        """
+        self.info.setText(message)
+        self.dialog.adjustSize()
+
     # -- the add flow ----------------------------------------------------
 
     def _add(self) -> None:
         url = self.url_edit.text().strip()
         if not url:
-            self.info.setText(_("Enter a URL first."))
+            self._say(_("Enter a URL first."))
             return
         try:
             backend = duckdb_env.probe()
         except IcebergToolkitError as error:
-            self.info.setText(str(error))
             self.install_button.show()
+            self._say(str(error))
             return
         self.install_button.hide()
         self._set_busy(True, _("Reading table metadata…"))
@@ -117,22 +127,22 @@ class AddTableDialog:
         self._set_busy(False, "")
         self.install_button.setEnabled(True)
         if task.error is not None:
-            self.info.setText(_("Install failed: {error}").format(error=task.error))
+            self._say(_("Install failed: {error}").format(error=task.error))
             return
         backend, notes = task.result
         self.install_button.hide()
         version = ".".join(str(part) for part in backend.version)
-        self.info.setText((notes or "") + _("DuckDB {version} is ready.").format(version=version))
+        self._say((notes or "") + _("DuckDB {version} is ready.").format(version=version))
         if self.url_edit.text().strip():
             self._add()
 
     def _done(self, task: Any) -> None:
         self._set_busy(False, "")
         if task.error is not None:
-            self.info.setText(_("Could not load the table: {error}").format(error=task.error))
+            self._say(_("Could not load the table: {error}").format(error=task.error))
             return
         layer = iceberg_layer.load(self.iface, task.result)
-        self.info.setText(
+        self._say(
             _("Added {name} with {count} features.").format(
                 name=layer.name(), count=layer.featureCount()
             )
@@ -143,7 +153,7 @@ class AddTableDialog:
 
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(not busy)
         if message:
-            self.info.setText(message)
+            self._say(message)
 
     def _canvas_bbox(self) -> query.BBox | None:
         from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProject
