@@ -17,10 +17,15 @@ class FetchError(IcebergToolkitError):
     """A document could not be fetched or was not JSON."""
 
 
-def fetch_json(url: str) -> dict[str, Any]:
+def fetch_json(url: str, bearer_token: str = "") -> dict[str, Any]:
     """Fetch ``url`` and parse it as a JSON object.
 
     Blocking; call it off the GUI thread, or only for small documents.
+
+    Args:
+        url: What to fetch.
+        bearer_token: When set, sent as ``Authorization: Bearer ...``
+            (Iceberg REST catalogs).
 
     Raises:
         FetchError: The fetch failed or the body was not a JSON object.
@@ -30,6 +35,8 @@ def fetch_json(url: str) -> dict[str, Any]:
     from qgis.PyQt.QtNetwork import QNetworkRequest
 
     request = QNetworkRequest(QUrl(url))
+    if bearer_token:
+        request.setRawHeader(b"Authorization", f"Bearer {bearer_token}".encode())
     blocking = QgsBlockingNetworkRequest()
     error = blocking.get(request)
     if error != QgsBlockingNetworkRequest.ErrorCode.NoError:

@@ -16,7 +16,7 @@ against real tables; export and editing are designed but not built. The roadmap:
 | Version | What it does |
 |---|---|
 | v0.1 | Open a table by `metadata.json` or STAC URL, scoped to an extent, as a local layer — with one-click DuckDB setup and project save/restore |
-| v0.2 | Snapshot history panel, time travel, two-snapshot map diffs (done); STAC catalog browsing (next) |
+| v0.2 | Snapshot history panel, time travel, two-snapshot map diffs; preset table tabs; Iceberg REST catalog browsing in the Browser panel |
 | v0.3 | Export QGIS layers to Iceberg v3 tables and publish to S3 (via [geoparquet-io](https://github.com/geoparquet/geoparquet-io)) |
 | v0.4 | Versioned editing: check out a snapshot, edit with normal QGIS tools, commit as a new snapshot |
 
@@ -33,17 +33,22 @@ cd qgis-iceberg
 python scripts/dev_install.py   # symlinks the plugin into your QGIS profile(s)
 ```
 
-Restart QGIS, enable **Iceberg Toolkit** in the Plugin Manager, then
-*Layer ▸ Add Iceberg Table…* and paste a table URL. A small one to start with, from
-the public [iceberg-testbed](https://data.source.coop/portolan-mirrors/iceberg-testbed/catalog.json):
+Restart QGIS, enable **Iceberg Toolkit** in the Plugin Manager, then hit the
+toolbar button (or *Plugins ▸ Iceberg Toolkit ▸ Add Iceberg Table…*). The dialog
+opens on tabs of ready-to-load public tables — the
+[iceberg-testbed](https://data.source.coop/portolan-mirrors/iceberg-testbed/catalog.json)
+singles, its versioned tables, and the
+[iceberg-go geo test fixtures](https://data.source.coop/c-loftus/iceberg-geo-test-fixtures/catalog.json) —
+and every tab is yours to edit: add, rename, and remove tabs and entries. The
+*Custom URL* tab takes either a raw Iceberg `metadata.json` URL or a STAC
+collection that names one. For big tables, check *Only the current map view*
+and/or set a row limit; the testbed's largest table has 58 million rows.
 
-```
-https://data.source.coop/portolan-mirrors/iceberg-testbed/single-snapshot/ch-aerodromes/collection.json
-```
-
-Either a STAC collection (as above) or a raw Iceberg `metadata.json` URL works. For
-big tables, check *Only the current map view* and/or set a row limit; the testbed's
-largest table has 58 million rows.
+Have a real Iceberg catalog (Polaris, Lakekeeper, Cloudflare R2 Data Catalog,
+S3 Tables, ...)? In the Browser panel, right-click **Iceberg Catalogs ▸ New
+Catalog Connection…**, point it at the REST endpoint (with an optional warehouse
+and bearer token), and browse namespaces and tables; a double click loads a
+table.
 
 ### DuckDB setup
 

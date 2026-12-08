@@ -18,6 +18,12 @@
 - Snapshot History dock: list a layer's snapshots with operations, row
   counts, and tags; open any snapshot as a read-only time-travel layer;
   diff two snapshots into green/yellow/red added/changed/removed layers.
+- Preset tabs in the add dialog (plus a toolbar button): ready-to-load
+  public test tables, with every tab and entry user-editable and the
+  edits persisted.
+- Iceberg REST catalog browsing: an "Iceberg Catalogs" entry in the
+  Browser panel; save a connection (URI, optional warehouse and bearer
+  token), expand namespaces, double-click a table to load it.
 
 ## v0.0.1
 

@@ -46,6 +46,20 @@ def set_preset_tabs_text(text: str, root: str = ROOT) -> None:
     QgsSettings().setValue(f"{root}/preset_tabs", text)
 
 
+def catalogs_text(root: str = ROOT) -> str:
+    """The stored REST catalog connections JSON, or empty for none."""
+    from qgis.core import QgsSettings
+
+    return str(QgsSettings().value(f"{root}/catalogs", "") or "")
+
+
+def set_catalogs_text(text: str, root: str = ROOT) -> None:
+    """Remember the REST catalog connections JSON."""
+    from qgis.core import QgsSettings
+
+    QgsSettings().setValue(f"{root}/catalogs", text)
+
+
 def layer_property(layer: Any, key: str, prefix: str = PROPERTY_PREFIX) -> str:
     """Read this plugin's custom property ``key`` from ``layer``."""
     return str(layer.customProperty(prefix + key, "") or "")

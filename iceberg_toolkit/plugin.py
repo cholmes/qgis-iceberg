@@ -17,6 +17,7 @@ class IcebergToolkitPlugin:
         self.history_action: Any = None
         self._dialog: Any = None
         self._history: Any = None
+        self._browser_provider: Any = None
 
     def initGui(self) -> None:
         """Add the plugin's menu entries. QGIS calls this on load."""
@@ -33,6 +34,12 @@ class IcebergToolkitPlugin:
         self.history_action = QAction(_("Snapshot History"), self.iface.mainWindow())
         self.history_action.triggered.connect(self._open_history)
         self.iface.addPluginToMenu(_("Iceberg Toolkit"), self.history_action)
+        from qgis.core import QgsApplication
+
+        from .gui.browser import IcebergDataItemProvider
+
+        self._browser_provider = IcebergDataItemProvider()
+        QgsApplication.dataItemProviderRegistry().addProvider(self._browser_provider)
         self.iface.projectRead.connect(self._restore_lost)
 
     def unload(self) -> None:
@@ -41,6 +48,12 @@ class IcebergToolkitPlugin:
 
         with suppress(TypeError, RuntimeError):
             self.iface.projectRead.disconnect(self._restore_lost)
+        if self._browser_provider is not None:
+            from qgis.core import QgsApplication
+
+            # removeProvider() deletes the provider it is handed.
+            QgsApplication.dataItemProviderRegistry().removeProvider(self._browser_provider)
+            self._browser_provider = None
         if self.action is not None:
             self.iface.removeToolBarIcon(self.action)
         for action in (self.action, self.history_action):
