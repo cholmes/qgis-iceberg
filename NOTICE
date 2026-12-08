@@ -1,0 +1,15 @@
+Iceberg Toolkit
+Copyright 2026 Chris Holmes
+
+This product includes code adapted from:
+
+- portolan-registry-qgis (https://github.com/portolan-sdi/portolan-registry-qgis),
+  Apache-2.0: core/i18n.py and, in later versions, the GeoParquet/DuckDB layer
+  machinery named in each file's header.
+- qgis-pmtiles-reader / PMTiles Toolkit, Apache-2.0: package layout, tooling
+  configuration, and CI workflows.
+- geoparquet-io (https://github.com/geoparquet/geoparquet-io), Apache-2.0:
+  vendored embeddable core (iceberg_toolkit/_gpio_vendor/, from v0.3).
+
+Files adapted from another project carry an attribution comment under their
+module docstring.

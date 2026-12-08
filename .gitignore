@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.venv-qgis/
+.coverage
+coverage.xml
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.zip
+.DS_Store

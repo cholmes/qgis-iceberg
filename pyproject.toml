@@ -1,0 +1,278 @@
+# Adapted from qgis-pmtiles-reader and portolan-registry-qgis (Apache-2.0).
+
+[project]
+name = "iceberg-toolkit"
+version = "0.0.1"
+description = "QGIS plugin to read, export, and version-edit Apache Iceberg geospatial tables"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+authors = [
+    { name = "Chris Holmes", email = "cholmes@9eo.org" },
+]
+keywords = ["qgis", "iceberg", "geoparquet", "cloud-native", "lakehouse", "versioning"]
+# The plugin runs inside QGIS, which supplies qgis, PyQt, and osgeo. None of
+# them install from PyPI, so the plugin declares no runtime dependencies. The
+# stdlib-only core (iceberg_toolkit.core) is what the uv environment tests;
+# tests/in_qgis runs inside a QGIS container (.github/workflows/qgis.yml).
+dependencies = []
+
+[project.urls]
+"Homepage" = "https://github.com/cholmes/qgis-iceberg"
+"Bug Tracker" = "https://github.com/cholmes/qgis-iceberg/issues"
+"Source" = "https://github.com/cholmes/qgis-iceberg"
+
+[dependency-groups]
+dev = [
+    "bandit>=1.9",
+    "duckdb>=2.0",
+    "fastavro>=1.9",
+    "import-linter>=2.13",
+    "mypy>=1.19.1",
+    "pre-commit>=4.6",
+    "pyarrow>=23",
+    "pytest>=9.0.3",
+    "pytest-cov>=7",
+    "pytest-timeout>=2.3",
+    "ruff>=0.16",
+]
+
+[tool.uv]
+# A QGIS plugin ships as a zip of the package directory, never as a wheel.
+package = false
+
+[tool.qgis-plugin-ci]
+plugin_path = "iceberg_toolkit"
+github_organization_slug = "cholmes"
+project_slug = "qgis-iceberg"
+
+# ---------- testing ----------
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+python_files = "test_*.py"
+python_classes = "Test*"
+python_functions = "test_*"
+addopts = "--tb=short --strict-markers -m 'not live'"
+markers = [
+    "qgis: Needs PyQGIS. Skipped where qgis cannot be imported.",
+    "live: Reads the live iceberg-testbed on Source Cooperative. Opt in with -m live.",
+]
+
+[tool.coverage.run]
+source = ["iceberg_toolkit"]
+branch = true
+# These modules import qgis, PyQt, or osgeo, which the uv environment cannot
+# install. tests/in_qgis exercises them inside the QGIS container instead,
+# where this gate does not run.
+omit = [
+    "iceberg_toolkit/__init__.py",
+    "iceberg_toolkit/api.py",
+    "iceberg_toolkit/plugin.py",
+    "iceberg_toolkit/gui/*",
+    "iceberg_toolkit/qgis_io/*",
+]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+]
+
+# ---------- linting & formatting ----------
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+# docs/ holds the design documents, not source this project owns; their
+# embedded code samples are illustrative, not lint targets.
+extend-exclude = ["docs"]
+
+[tool.ruff.lint]
+# Rule set follows portolan-registry-qgis, the family reference for tool config.
+select = [
+    "E", # pycodestyle errors
+    "W", # pycodestyle warnings
+    "F", # pyflakes
+    "I", # isort
+    "B", # flake8-bugbear
+    "C4", # flake8-comprehensions
+    "UP", # pyupgrade
+    "A", # flake8-builtins
+    "ARG", # flake8-unused-arguments
+    "C901", # mccabe complexity
+    "D", # pydocstyle
+    "DTZ", # flake8-datetimez
+    "ERA", # eradicate - commented-out code
+    "EXE", # flake8-executable
+    "FURB", # refurb
+    "G", # flake8-logging-format
+    "ICN", # flake8-import-conventions
+    "INT", # flake8-gettext
+    "ISC", # flake8-implicit-str-concat
+    "LOG", # flake8-logging
+    "N", # pep8-naming
+    "PERF", # perflint
+    "PIE", # flake8-pie
+    "PTH", # flake8-use-pathlib
+    "PYI", # flake8-pyi
+    "Q", # flake8-quotes
+    "RET", # flake8-return
+    "RSE", # flake8-raise
+    "S", # flake8-bandit
+    "SIM", # flake8-simplify
+    "SLF001", # private member access - tests use the public names
+    "SLOT", # flake8-slots
+    "T20", # flake8-print - QGIS output goes through the message bar and log
+    "TC", # flake8-type-checking
+    "YTT", # flake8-2020
+    "PL", # pylint
+    "RUF", # ruff-specific rules
+    "PT", # flake8-pytest-style
+    "BLE", # flake8-blind-except
+    "TRY", # tryceratops
+    "FBT001", # boolean positional parameter
+    "FBT002", # boolean positional parameter with a default
+]
+ignore = [
+    "E501", # line too long (handled by formatter)
+    "ISC001", # conflicts with the formatter
+    "D107", # Google style documents constructor arguments in the class docstring
+    "PERF203", # a loop that isolates one item's failure needs try-except inside it
+    "PLR2004", # geometry maths and tests use literal numbers by design
+    "PLC0415", # QGIS imports stay inside functions by design
+    "TRY003", # messages go through the raise site; no central catalog yet
+    "FBT003", # Qt setters such as setEnabled(True) take a positional boolean
+]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+# Qt names its overridable methods in camelCase (closeEvent, initGui), and QGIS
+# calls initGui and unload on the plugin object by those names.
+"iceberg_toolkit/plugin.py" = ["N802"]
+"iceberg_toolkit/gui/*.py" = ["N802"]
+"iceberg_toolkit/qgis_io/*.py" = ["N802"]
+"tests/**/*.py" = [
+    "S101", # assert is the point of a test
+    "S108", # /tmp paths in fixtures
+    "D", # test names carry the description; docstrings are optional
+    "ARG", # pytest fixtures are injected and often unused by name
+    "T20", # a test may print for diagnostics
+    "PTH123", # open() is fine in a fixture
+    "S310", # a test opens a URL it writes itself
+    "S311", # random builds test data, not a secret
+]
+"tests/in_qgis/*.py" = ["N802"]
+# Developer scripts run in a terminal, so they print.
+"scripts/*.py" = ["T20"]
+
+[tool.ruff.lint.flake8-builtins]
+builtins-ignorelist = ["type", "format", "id"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["iceberg_toolkit"]
+# Every module defers annotation evaluation, which keeps the TC rules safe.
+required-imports = ["from __future__ import annotations"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+
+# ---------- type checking ----------
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["iceberg_toolkit"]
+
+# PyQGIS, PyQt, and the GDAL bindings come with QGIS and are absent from the
+# uv environment, so mypy cannot read them.
+[[tool.mypy.overrides]]
+module = ["qgis.*", "osgeo.*", "PyQt5.*", "PyQt6.*"]
+ignore_missing_imports = true
+
+# Without the PyQGIS stubs every Qt and QGIS base class resolves to Any. The
+# QGIS-facing modules subclass those classes and hand their values on, so the
+# two checks that reject Any there would reject every line.
+[[tool.mypy.overrides]]
+module = [
+    "iceberg_toolkit",
+    "iceberg_toolkit.plugin",
+    "iceberg_toolkit.gui.*",
+    "iceberg_toolkit.qgis_io.*",
+    "tests.in_qgis.*",
+]
+disallow_subclassing_any = false
+warn_return_any = false
+disallow_untyped_decorators = false
+
+# ---------- security ----------
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", ".venv-qgis"]
+
+# ---------- architecture enforcement ----------
+
+[tool.importlinter]
+root_packages = ["iceberg_toolkit"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+id = "core-is-stdlib-only"
+name = "The core must not import QGIS, Qt, GDAL, or any third-party package"
+# The core holds Iceberg metadata reading, SQL planning, and diff logic. It
+# must stay importable outside QGIS, because the uv test matrix exercises it
+# there, and vendorable by sibling plugins.
+type = "forbidden"
+source_modules = ["iceberg_toolkit.core"]
+forbidden_modules = ["qgis", "osgeo", "PyQt5", "PyQt6", "duckdb", "pyarrow", "fastavro"]
+
+[[tool.importlinter.contracts]]
+id = "core-below-qgis-layers"
+name = "The core must not import the QGIS-facing layers"
+type = "forbidden"
+source_modules = ["iceberg_toolkit.core"]
+forbidden_modules = [
+    "iceberg_toolkit.gui",
+    "iceberg_toolkit.qgis_io",
+    "iceberg_toolkit.committer",
+    "iceberg_toolkit.plugin",
+]
+
+[[tool.importlinter.contracts]]
+id = "committer-is-core-plus-fastavro"
+name = "The committer may use only the core, fastavro, and pyarrow"
+# The committer writes Iceberg snapshots (data files, manifests, metadata).
+# It stays QGIS-free so it can be tested headless and donated to
+# geoparquet-io later.
+type = "forbidden"
+source_modules = ["iceberg_toolkit.committer"]
+forbidden_modules = [
+    "qgis",
+    "osgeo",
+    "PyQt5",
+    "PyQt6",
+    "duckdb",
+    "iceberg_toolkit.gui",
+    "iceberg_toolkit.qgis_io",
+    "iceberg_toolkit.plugin",
+]
+
+[[tool.importlinter.contracts]]
+id = "io-below-gui"
+name = "QGIS I/O must not import the GUI"
+type = "forbidden"
+source_modules = ["iceberg_toolkit.qgis_io"]
+forbidden_modules = ["iceberg_toolkit.gui"]

@@ -1,0 +1,832 @@
+{
+  "format-version": 3,
+  "table-uuid": "b86ab053-37b0-401f-8512-dad74ec48851",
+  "location": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits",
+  "last-sequence-number": 6,
+  "last-updated-ms": 1796333453694,
+  "last-column-id": 19,
+  "schemas": [
+    {
+      "type": "struct",
+      "fields": [
+        {
+          "id": 1,
+          "name": "id",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 2,
+          "name": "osm_id",
+          "type": "long",
+          "required": false
+        },
+        {
+          "id": 3,
+          "name": "name",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 4,
+          "name": "icao",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 5,
+          "name": "iata",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 6,
+          "name": "local_ref",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 7,
+          "name": "class",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 8,
+          "name": "aeroway",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 9,
+          "name": "military",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 10,
+          "name": "surface",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 11,
+          "name": "osm_updated",
+          "type": "timestamp",
+          "required": false
+        },
+        {
+          "id": 12,
+          "name": "area_km2",
+          "type": "double",
+          "required": false
+        },
+        {
+          "id": 13,
+          "name": "source_tags",
+          "type": {
+            "type": "map",
+            "key-id": 14,
+            "key": "string",
+            "value-id": 15,
+            "value": "string",
+            "value-required": false
+          },
+          "required": false
+        },
+        {
+          "id": 16,
+          "name": "region",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 17,
+          "name": "geometry",
+          "type": "geometry(OGC:CRS84)",
+          "required": false
+        }
+      ],
+      "schema-id": 0
+    },
+    {
+      "type": "struct",
+      "fields": [
+        {
+          "id": 1,
+          "name": "id",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 2,
+          "name": "osm_id",
+          "type": "long",
+          "required": false
+        },
+        {
+          "id": 3,
+          "name": "name",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 4,
+          "name": "icao",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 5,
+          "name": "iata",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 6,
+          "name": "local_ref",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 7,
+          "name": "class",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 8,
+          "name": "aeroway",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 9,
+          "name": "military",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 10,
+          "name": "surface",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 11,
+          "name": "osm_updated",
+          "type": "timestamp",
+          "required": false
+        },
+        {
+          "id": 12,
+          "name": "area_km2",
+          "type": "double",
+          "required": false
+        },
+        {
+          "id": 13,
+          "name": "source_tags",
+          "type": {
+            "type": "map",
+            "key-id": 14,
+            "key": "string",
+            "value-id": 15,
+            "value": "string",
+            "value-required": false
+          },
+          "required": false
+        },
+        {
+          "id": 16,
+          "name": "region",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 17,
+          "name": "geometry",
+          "type": "geometry(OGC:CRS84)",
+          "required": false
+        },
+        {
+          "id": 18,
+          "name": "review_note",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "schema-id": 1
+    },
+    {
+      "type": "struct",
+      "fields": [
+        {
+          "id": 1,
+          "name": "id",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 2,
+          "name": "osm_id",
+          "type": "long",
+          "required": false
+        },
+        {
+          "id": 3,
+          "name": "name",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 4,
+          "name": "icao",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 5,
+          "name": "iata",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 6,
+          "name": "local_ref",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 7,
+          "name": "class",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 8,
+          "name": "aeroway",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 9,
+          "name": "military",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 10,
+          "name": "surface",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 11,
+          "name": "osm_updated",
+          "type": "timestamp",
+          "required": false
+        },
+        {
+          "id": 12,
+          "name": "area_km2",
+          "type": "double",
+          "required": false
+        },
+        {
+          "id": 13,
+          "name": "source_tags",
+          "type": {
+            "type": "map",
+            "key-id": 14,
+            "key": "string",
+            "value-id": 15,
+            "value": "string",
+            "value-required": false
+          },
+          "required": false
+        },
+        {
+          "id": 16,
+          "name": "region",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 17,
+          "name": "geometry",
+          "type": "geometry(OGC:CRS84)",
+          "required": false
+        },
+        {
+          "id": 18,
+          "name": "review_note",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 19,
+          "name": "reviewed_on",
+          "type": "date",
+          "required": false
+        }
+      ],
+      "schema-id": 2
+    },
+    {
+      "type": "struct",
+      "fields": [
+        {
+          "id": 1,
+          "name": "id",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 2,
+          "name": "osm_id",
+          "type": "long",
+          "required": false
+        },
+        {
+          "id": 3,
+          "name": "name",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 4,
+          "name": "icao",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 5,
+          "name": "iata",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 6,
+          "name": "local_code",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 7,
+          "name": "class",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 8,
+          "name": "aeroway",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 9,
+          "name": "military",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 10,
+          "name": "surface",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 11,
+          "name": "osm_updated",
+          "type": "timestamp",
+          "required": false
+        },
+        {
+          "id": 12,
+          "name": "area_km2",
+          "type": "double",
+          "required": false
+        },
+        {
+          "id": 13,
+          "name": "source_tags",
+          "type": {
+            "type": "map",
+            "key-id": 14,
+            "key": "string",
+            "value-id": 15,
+            "value": "string",
+            "value-required": false
+          },
+          "required": false
+        },
+        {
+          "id": 16,
+          "name": "region",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 17,
+          "name": "geometry",
+          "type": "geometry(OGC:CRS84)",
+          "required": false
+        },
+        {
+          "id": 18,
+          "name": "review_note",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 19,
+          "name": "reviewed_on",
+          "type": "date",
+          "required": false
+        }
+      ],
+      "schema-id": 3
+    },
+    {
+      "type": "struct",
+      "fields": [
+        {
+          "id": 1,
+          "name": "id",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 2,
+          "name": "osm_id",
+          "type": "long",
+          "required": false
+        },
+        {
+          "id": 3,
+          "name": "name",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 4,
+          "name": "icao",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 5,
+          "name": "iata",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 6,
+          "name": "local_code",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 7,
+          "name": "class",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 9,
+          "name": "military",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 10,
+          "name": "surface",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 11,
+          "name": "osm_updated",
+          "type": "timestamp",
+          "required": false
+        },
+        {
+          "id": 12,
+          "name": "area_km2",
+          "type": "double",
+          "required": false
+        },
+        {
+          "id": 13,
+          "name": "source_tags",
+          "type": {
+            "type": "map",
+            "key-id": 14,
+            "key": "string",
+            "value-id": 15,
+            "value": "string",
+            "value-required": false
+          },
+          "required": false
+        },
+        {
+          "id": 16,
+          "name": "region",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 17,
+          "name": "geometry",
+          "type": "geometry(OGC:CRS84)",
+          "required": false
+        },
+        {
+          "id": 18,
+          "name": "review_note",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 19,
+          "name": "reviewed_on",
+          "type": "date",
+          "required": false
+        }
+      ],
+      "schema-id": 4
+    }
+  ],
+  "current-schema-id": 4,
+  "partition-specs": [
+    {
+      "fields": [],
+      "spec-id": 0
+    }
+  ],
+  "default-spec-id": 0,
+  "last-partition-id": 999,
+  "properties": {
+    "write.target-file-size-bytes": "4194304",
+    "write.parquet.shred-variants": "true"
+  },
+  "current-snapshot-id": 2381349815093578897,
+  "snapshots": [
+    {
+      "snapshot-id": 3354394847785927796,
+      "timestamp-ms": 1796333453561,
+      "summary": {
+        "operation": "append",
+        "total-data-files": "1",
+        "total-files-size": "676189",
+        "total-delete-files": "0",
+        "total-records": "970",
+        "total-equality-deletes": "0",
+        "deleted-records": "0",
+        "added-data-files": "1",
+        "deleted-data-files": "0",
+        "total-position-deletes": "0",
+        "added-records": "970",
+        "added-files-size": "676189"
+      },
+      "sequence-number": 1,
+      "manifest-list": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/snap-3354394847785927796-5cfa73d1-6edc-4e26-8b4f-c98032d2a41a.avro",
+      "first-row-id": 0,
+      "added-rows": 970,
+      "schema-id": 0
+    },
+    {
+      "snapshot-id": 2604579925901461413,
+      "timestamp-ms": 1796333453595,
+      "summary": {
+        "operation": "append",
+        "total-data-files": "2",
+        "total-files-size": "1160805",
+        "total-delete-files": "0",
+        "total-records": "1722",
+        "total-equality-deletes": "0",
+        "deleted-records": "0",
+        "added-data-files": "1",
+        "deleted-data-files": "0",
+        "total-position-deletes": "0",
+        "added-records": "752",
+        "added-files-size": "484616"
+      },
+      "parent-snapshot-id": 3354394847785927796,
+      "sequence-number": 2,
+      "manifest-list": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/snap-2604579925901461413-99f7f723-6fb1-436b-9684-d7fac993b7f2.avro",
+      "first-row-id": 970,
+      "added-rows": 752,
+      "schema-id": 0
+    },
+    {
+      "snapshot-id": 7975843519626692847,
+      "timestamp-ms": 1796333453605,
+      "summary": {
+        "operation": "delete",
+        "total-files-size": "1161067",
+        "added-position-delete-files": "0",
+        "total-delete-files": "2",
+        "added-delete-files": "2",
+        "total-equality-deletes": "0",
+        "added-files-size": "262",
+        "removed-position-delete-files": "0",
+        "added-position-deletes": "91",
+        "added-dvs": "2",
+        "added-equality-deletes": "0",
+        "removed-dvs": "0",
+        "removed-position-deletes": "0",
+        "added-equality-delete-files": "0",
+        "removed-equality-delete-files": "0",
+        "total-data-files": "2",
+        "total-records": "1722",
+        "total-position-deletes": "91",
+        "removed-delete-files": "0",
+        "removed-equality-deletes": "0"
+      },
+      "parent-snapshot-id": 2604579925901461413,
+      "sequence-number": 3,
+      "manifest-list": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/snap-7975843519626692847-db002d4f-49f4-43fa-b478-7bf854d87c59.avro",
+      "first-row-id": 1722,
+      "added-rows": 0,
+      "schema-id": 0
+    },
+    {
+      "snapshot-id": 612934733717129912,
+      "timestamp-ms": 1796333453620,
+      "summary": {
+        "operation": "overwrite",
+        "added-position-deletes": "187",
+        "total-files-size": "1304193",
+        "total-records": "1818",
+        "total-delete-files": "2",
+        "removed-files-size": "262",
+        "total-position-deletes": "187",
+        "removed-delete-files": "2",
+        "removed-position-deletes": "91",
+        "added-files-size": "143388",
+        "removed-position-delete-files": "0",
+        "added-delete-files": "2",
+        "total-data-files": "3",
+        "added-records": "96",
+        "deleted-records": "0",
+        "added-position-delete-files": "0",
+        "added-dvs": "2",
+        "removed-equality-deletes": "0",
+        "removed-equality-delete-files": "0",
+        "removed-dvs": "2",
+        "added-equality-deletes": "0",
+        "added-data-files": "1",
+        "added-equality-delete-files": "0",
+        "total-equality-deletes": "0",
+        "deleted-data-files": "0"
+      },
+      "parent-snapshot-id": 7975843519626692847,
+      "sequence-number": 4,
+      "manifest-list": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/snap-612934733717129912-dc959f78-4371-4c36-8a29-2ef75bd79f2f.avro",
+      "first-row-id": 1722,
+      "added-rows": 96,
+      "schema-id": 0
+    },
+    {
+      "snapshot-id": 5837161400180687675,
+      "timestamp-ms": 1796333453660,
+      "summary": {
+        "operation": "append",
+        "total-data-files": "4",
+        "total-files-size": "1748475",
+        "total-delete-files": "2",
+        "total-records": "2477",
+        "total-equality-deletes": "0",
+        "deleted-records": "0",
+        "added-data-files": "1",
+        "deleted-data-files": "0",
+        "total-position-deletes": "187",
+        "added-records": "659",
+        "added-files-size": "444282"
+      },
+      "parent-snapshot-id": 612934733717129912,
+      "sequence-number": 5,
+      "manifest-list": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/snap-5837161400180687675-865bd087-3ca3-469b-b0a8-bead783cf0b2.avro",
+      "first-row-id": 1818,
+      "added-rows": 659,
+      "schema-id": 2
+    },
+    {
+      "snapshot-id": 2381349815093578897,
+      "timestamp-ms": 1796333453687,
+      "summary": {
+        "operation": "overwrite",
+        "added-position-deletes": "651",
+        "total-files-size": "2295611",
+        "total-records": "3006",
+        "total-delete-files": "3",
+        "removed-files-size": "284",
+        "total-position-deletes": "716",
+        "removed-delete-files": "1",
+        "removed-position-deletes": "122",
+        "added-files-size": "547420",
+        "removed-position-delete-files": "0",
+        "added-delete-files": "2",
+        "total-data-files": "5",
+        "added-records": "529",
+        "deleted-records": "0",
+        "added-position-delete-files": "0",
+        "added-dvs": "2",
+        "removed-equality-deletes": "0",
+        "removed-equality-delete-files": "0",
+        "removed-dvs": "1",
+        "added-equality-deletes": "0",
+        "added-data-files": "1",
+        "added-equality-delete-files": "0",
+        "total-equality-deletes": "0",
+        "deleted-data-files": "0"
+      },
+      "parent-snapshot-id": 5837161400180687675,
+      "sequence-number": 6,
+      "manifest-list": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/snap-2381349815093578897-b3f2c0fe-cfb4-48ed-a252-22bfe4caa599.avro",
+      "first-row-id": 2477,
+      "added-rows": 529,
+      "schema-id": 4
+    }
+  ],
+  "snapshot-log": [
+    {
+      "timestamp-ms": 1796333453561,
+      "snapshot-id": 3354394847785927796
+    },
+    {
+      "timestamp-ms": 1796333453595,
+      "snapshot-id": 2604579925901461413
+    },
+    {
+      "timestamp-ms": 1796333453605,
+      "snapshot-id": 7975843519626692847
+    },
+    {
+      "timestamp-ms": 1796333453620,
+      "snapshot-id": 612934733717129912
+    },
+    {
+      "timestamp-ms": 1796333453660,
+      "snapshot-id": 5837161400180687675
+    },
+    {
+      "timestamp-ms": 1796333453687,
+      "snapshot-id": 2381349815093578897
+    }
+  ],
+  "metadata-log": [
+    {
+      "timestamp-ms": 1796333453565,
+      "metadata-file": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/v1.metadata.json"
+    },
+    {
+      "timestamp-ms": 1796333453597,
+      "metadata-file": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/v2.metadata.json"
+    },
+    {
+      "timestamp-ms": 1796333453608,
+      "metadata-file": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/v3.metadata.json"
+    },
+    {
+      "timestamp-ms": 1796333453628,
+      "metadata-file": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/v4.metadata.json"
+    },
+    {
+      "timestamp-ms": 1796333453630,
+      "metadata-file": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/v5.metadata.json"
+    },
+    {
+      "timestamp-ms": 1796333453632,
+      "metadata-file": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/v6.metadata.json"
+    },
+    {
+      "timestamp-ms": 1796333453662,
+      "metadata-file": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/v7.metadata.json"
+    },
+    {
+      "timestamp-ms": 1796333453665,
+      "metadata-file": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/v8.metadata.json"
+    },
+    {
+      "timestamp-ms": 1796333453669,
+      "metadata-file": "https://data.source.coop/portolan-mirrors/iceberg-testbed/tables/airports-edits/metadata/v9.metadata.json"
+    }
+  ],
+  "sort-orders": [
+    {
+      "order-id": 0,
+      "fields": []
+    }
+  ],
+  "default-sort-order-id": 0,
+  "refs": {
+    "main": {
+      "snapshot-id": 2381349815093578897,
+      "type": "branch"
+    }
+  },
+  "next-row-id": 3006
+}

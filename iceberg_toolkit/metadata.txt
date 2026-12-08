@@ -1,0 +1,20 @@
+[general]
+name=Iceberg Toolkit
+qgisMinimumVersion=3.34
+qgisMaximumVersion=4.99
+version=0.0.1
+category=Database
+icon=icon.svg
+experimental=True
+deprecated=False
+hasProcessingProvider=no
+tags=iceberg,geoparquet,cloud-native,lakehouse,versioning,parquet
+description=Read Apache Iceberg geospatial tables, browse their snapshots, export layers to Iceberg, and edit with versioned commits.
+about=Opens Apache Iceberg v3 tables with native geometry columns from object storage or local disk, with snapshot time travel. Exports QGIS layers as Iceberg tables and, in later versions, commits edits as new snapshots. Uses DuckDB's iceberg extension as its query engine.
+supportsQt6=True
+
+author=Chris Holmes
+email=cholmes@9eo.org
+repository=https://github.com/cholmes/qgis-iceberg
+tracker=https://github.com/cholmes/qgis-iceberg/issues
+homepage=https://github.com/cholmes/qgis-iceberg
