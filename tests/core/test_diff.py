@@ -86,3 +86,18 @@ def test_copy_wraps_a_select_for_gdal():
     assert sql.startswith("COPY (SELECT 1) TO '/tmp/d.gpkg'")
     assert "LAYER_NAME 'added'" in sql
     assert "SRS 'EPSG:4326'" in sql
+
+
+def test_guess_key_prefers_identifier_fields():
+    assert diff.guess_key_columns(("osm_id",), ("id", "osm_id")) == ("osm_id",)
+
+
+def test_guess_key_falls_back_to_conventional_id_columns():
+    assert diff.guess_key_columns((), ("name", "FID", "geometry")) == ("FID",)
+    assert diff.guess_key_columns((), ("name", "geometry")) == ()
+
+
+def test_comparable_columns_keeps_the_shared_non_key_columns():
+    old = ("id", "name", "geometry")
+    new = ("id", "name", "review_note", "geometry")
+    assert diff.comparable_columns(old, new, ("id",)) == ("name", "geometry")

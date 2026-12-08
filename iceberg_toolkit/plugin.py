@@ -14,15 +14,20 @@ class IcebergToolkitPlugin:
     def __init__(self, iface: Any) -> None:
         self.iface = iface
         self.action: Any = None
+        self.history_action: Any = None
         self._dialog: Any = None
+        self._history: Any = None
 
     def initGui(self) -> None:
-        """Add the plugin's menu entry. QGIS calls this on load."""
+        """Add the plugin's menu entries. QGIS calls this on load."""
         from qgis.PyQt.QtWidgets import QAction
 
         self.action = QAction(_("Add Iceberg Table…"), self.iface.mainWindow())
         self.action.triggered.connect(self._open)
         self.iface.addPluginToMenu(_("Iceberg Toolkit"), self.action)
+        self.history_action = QAction(_("Snapshot History"), self.iface.mainWindow())
+        self.history_action.triggered.connect(self._open_history)
+        self.iface.addPluginToMenu(_("Iceberg Toolkit"), self.history_action)
         self.iface.projectRead.connect(self._restore_lost)
 
     def unload(self) -> None:
@@ -31,13 +36,18 @@ class IcebergToolkitPlugin:
 
         with suppress(TypeError, RuntimeError):
             self.iface.projectRead.disconnect(self._restore_lost)
-        if self.action is not None:
-            self.iface.removePluginMenu(_("Iceberg Toolkit"), self.action)
-            self.action.deleteLater()
-            self.action = None
+        for action in (self.action, self.history_action):
+            if action is not None:
+                self.iface.removePluginMenu(_("Iceberg Toolkit"), action)
+                action.deleteLater()
+        self.action = None
+        self.history_action = None
         if self._dialog is not None:
             self._dialog.dialog.deleteLater()
             self._dialog = None
+        if self._history is not None:
+            self._history.unload()
+            self._history = None
 
     def _open(self) -> None:
         """Open the add-table dialog."""
@@ -46,6 +56,14 @@ class IcebergToolkitPlugin:
         if self._dialog is None:
             self._dialog = AddTableDialog(self.iface)
         self._dialog.show()
+
+    def _open_history(self) -> None:
+        """Open the snapshot history dock."""
+        from .gui.history_dock import HistoryDock
+
+        if self._history is None:
+            self._history = HistoryDock(self.iface)
+        self._history.show()
 
     # -- project restore ---------------------------------------------------
 

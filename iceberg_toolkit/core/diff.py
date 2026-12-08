@@ -146,3 +146,36 @@ def copy_diff_gpkg_sql(select: str, gpkg_path: str, layer_name: str, srs: str | 
     if srs:
         options.append(f"SRS {sql_str(srs)}")
     return f"COPY ({select}) TO {sql_str(gpkg_path)} ({', '.join(options)})"
+
+
+KEY_GUESSES = ("id", "fid", "gid", "uuid", "key", "osm_id")
+
+
+def guess_key_columns(
+    identifier_names: tuple[str, ...], column_names: tuple[str, ...]
+) -> tuple[str, ...]:
+    """The key columns a diff should join on, or () when there is no good guess.
+
+    The schema's identifier fields win; otherwise a conventional id column
+    present in the table. The caller asks the user when this comes back empty.
+    """
+    if identifier_names:
+        return identifier_names
+    by_lower = {name.lower(): name for name in column_names}
+    for guess in KEY_GUESSES:
+        if guess in by_lower:
+            return (by_lower[guess],)
+    return ()
+
+
+def comparable_columns(
+    old_names: tuple[str, ...], new_names: tuple[str, ...], key_columns: tuple[str, ...]
+) -> tuple[str, ...]:
+    """The non-key columns present in both snapshots' schemas, in new-schema order.
+
+    Time travel reads each snapshot with its own schema, so a column one
+    side lacks cannot be compared (or even selected) on that side.
+    """
+    old = set(old_names)
+    keys = set(key_columns)
+    return tuple(name for name in new_names if name in old and name not in keys)

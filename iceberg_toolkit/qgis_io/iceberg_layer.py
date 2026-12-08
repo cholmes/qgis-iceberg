@@ -176,12 +176,14 @@ def saved_from_text(metadata_url: str, snapshot_text: str, scope: str) -> SavedL
 # -- loading and restoring ------------------------------------------------
 
 
-def load(iface: Any, made: Materialized) -> Any:
+def load(iface: Any, made: Materialized, *, read_only: bool = False) -> Any:
     """Add the materialized GeoPackage to the project and tag its origin."""
     from qgis.core import QgsProject, QgsVectorLayer
 
     source = f"{made.gpkg_path}|layername={made.layer_name}"
     layer = QgsVectorLayer(source, made.layer_name, "ogr")
+    if read_only:
+        layer.setReadOnly(True)
     _tag(layer, made)
     QgsProject.instance().addMapLayer(layer)
     _ = iface
