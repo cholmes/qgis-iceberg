@@ -86,3 +86,19 @@ def test_cli_runs_statements_and_returns_the_final_query(cli):
 def test_cli_surfaces_sql_errors(cli):
     with pytest.raises(RunError):
         Runner(cli).run(["THIS IS NOT SQL"])
+
+
+def test_probe_cli_names_an_outdated_binary(monkeypatch):
+    monkeypatch.setattr(duckdb_env, "cli_version", lambda path: (1, 4, 1))
+    monkeypatch.setattr(duckdb_env.shutil, "which", lambda name: "/old/duckdb")
+    too_old: list[str] = []
+    assert duckdb_env.probe_cli(too_old=too_old) is None
+    assert too_old == ["duckdb 1.4.1 at /old/duckdb"]
+
+
+def test_probe_cli_stays_quiet_about_binaries_that_will_not_run(monkeypatch):
+    monkeypatch.setattr(duckdb_env, "cli_version", lambda path: ())
+    monkeypatch.setattr(duckdb_env.shutil, "which", lambda name: "/broken/duckdb")
+    too_old: list[str] = []
+    assert duckdb_env.probe_cli(too_old=too_old) is None
+    assert too_old == []
