@@ -72,9 +72,12 @@ class ExportDialog:
 
     def show(self) -> None:
         """Open the dialog on the active layer."""
-        active = self.iface.activeLayer()
-        if active is not None:
-            self.layer_box.setLayer(active)
+        self.show_for_layer(self.iface.activeLayer())
+
+    def show_for_layer(self, layer: Any) -> None:
+        """Open the dialog with the given layer preselected."""
+        if layer is not None:
+            self.layer_box.setLayer(layer)
         self.dialog.show()
         self.dialog.raise_()
 

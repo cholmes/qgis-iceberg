@@ -16,6 +16,7 @@ class IcebergToolkitPlugin:
         self.action: Any = None
         self.history_action: Any = None
         self.export_action: Any = None
+        self.context_action: Any = None
         self._dialog: Any = None
         self._history: Any = None
         self._export: Any = None
@@ -41,11 +42,9 @@ class IcebergToolkitPlugin:
         self.export_action = QAction(_("Export Layer to Iceberg…"), self.iface.mainWindow())
         self.export_action.triggered.connect(self._open_export)
         self.iface.addPluginToMenu(_("Iceberg Toolkit"), self.export_action)
-        from qgis.core import QgsMapLayerType
-
-        self.iface.addCustomActionForLayerType(
-            self.export_action, _("Iceberg Toolkit"), QgsMapLayerType.VectorLayer, True
-        )
+        self.context_action = QAction(_("Save as Iceberg Table…"), self.iface.mainWindow())
+        self.context_action.triggered.connect(self._open_export_for_current)
+        self.iface.layerTreeView().contextMenuAboutToShow.connect(self._extend_context_menu)
         from qgis.core import QgsApplication
 
         from .gui.browser import IcebergDataItemProvider
@@ -75,9 +74,12 @@ class IcebergToolkitPlugin:
             if action is not None:
                 self.iface.removePluginMenu(_("Iceberg Toolkit"), action)
                 action.deleteLater()
+        if self.context_action is not None:
+            self.context_action.deleteLater()
         self.action = None
         self.history_action = None
         self.export_action = None
+        self.context_action = None
         if self._dialog is not None:
             self._dialog.dialog.deleteLater()
             self._dialog = None
@@ -98,9 +100,8 @@ class IcebergToolkitPlugin:
         if self._settings_factory is not None:
             self.iface.unregisterOptionsWidgetFactory(self._settings_factory)
             self._settings_factory = None
-        if self.export_action is not None:
-            with suppress(TypeError, RuntimeError):
-                self.iface.removeCustomActionForLayerType(self.export_action)
+        with suppress(TypeError, RuntimeError):
+            self.iface.layerTreeView().contextMenuAboutToShow.disconnect(self._extend_context_menu)
         if self._browser_provider is not None:
             from qgis.core import QgsApplication
 
@@ -131,6 +132,39 @@ class IcebergToolkitPlugin:
         if self._export is None:
             self._export = ExportDialog(self.iface)
         self._export.show()
+
+    def _open_export_for_current(self) -> None:
+        """Open the export dialog on the layer the context menu was opened for."""
+        from .gui.export_dialog import ExportDialog
+
+        if self._export is None:
+            self._export = ExportDialog(self.iface)
+        self._export.show_for_layer(self.iface.layerTreeView().currentLayer())
+
+    def _extend_context_menu(self, menu: Any) -> None:
+        """Slip our entry into a vector layer's Export submenu."""
+        from qgis.core import QgsMapLayerType
+
+        layer = self.iface.layerTreeView().currentLayer()
+        if layer is None or layer.type() != QgsMapLayerType.VectorLayer:
+            return
+        target = self._export_submenu(menu) or menu
+        target.addAction(self.context_action)
+
+    @staticmethod
+    def _export_submenu(menu: Any) -> Any:
+        """Find the built-in Export submenu of the layer context menu."""
+        from qgis.PyQt.QtCore import QCoreApplication
+
+        titles = {
+            "Export",
+            QCoreApplication.translate("QgsAppLayerTreeViewMenuProvider", "Export"),
+        }
+        for action in menu.actions():
+            submenu = action.menu()
+            if submenu is not None and submenu.title().replace("&", "") in titles:
+                return submenu
+        return None
 
     def _open_history(self) -> None:
         """Open the snapshot history dock."""
