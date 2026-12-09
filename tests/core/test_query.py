@@ -75,3 +75,44 @@ def test_session_setup_loads_the_three_extensions():
     assert "LOAD httpfs" in setup
     assert "LOAD spatial" in setup
     assert setup[-1] == "SET geometry_always_xy = true"
+
+
+# -- bbox reprojection ---------------------------------------------------
+
+
+def _spec(**kwargs):
+    return query.ScanSpec(
+        metadata_url="s3://x/metadata.json",
+        bbox=query.BBox(-122.6, 37.2, -121.6, 38.2),
+        **kwargs,
+    )
+
+
+def test_a_bbox_in_the_tables_own_crs_needs_no_transform():
+    sql = query.select_sql(_spec(geometry_crs="EPSG:4326"))
+    assert "ST_Transform" not in sql
+    assert "ST_MakeEnvelope(-122.6, 37.2, -121.6, 38.2)" in sql
+
+
+def test_crs84_and_epsg_4326_are_one_frame_under_always_xy():
+    assert query.same_crs("OGC:CRS84", "EPSG:4326")
+    assert query.same_crs("ogc:crs84", "CRS84")
+    assert not query.same_crs("OGC:CRS84", "EPSG:2263")
+    assert not query.same_crs("EPSG:4269", "EPSG:4326")
+
+
+def test_a_lon_lat_bbox_is_reprojected_into_a_projected_table():
+    sql = query.select_sql(_spec(geometry_crs="EPSG:2263"))
+    assert "ST_Transform(ST_MakeEnvelope(" in sql
+    assert "'OGC:CRS84', 'EPSG:2263'" in sql
+
+
+def test_an_unknown_table_crs_leaves_the_bbox_alone():
+    # Better a filter in the wrong frame than a transform to nowhere; the
+    # caller that knows the CRS is the one that should set it.
+    assert "ST_Transform" not in query.select_sql(_spec())
+
+
+def test_filter_geometry_refuses_a_spec_with_no_bbox():
+    with pytest.raises(query.QueryError):
+        query.filter_geometry(query.ScanSpec(metadata_url="s3://x/metadata.json"))

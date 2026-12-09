@@ -179,3 +179,48 @@ def test_columns_at_returns_the_snapshot_schema(airports):
 
 def test_columns_at_falls_back_to_the_current_columns(airports):
     assert airports.columns_at(999) == airports.columns
+
+
+# -- row counts, free of any scan ----------------------------------------
+
+
+def _snapshot(**summary):
+    return metadata.Snapshot(
+        snapshot_id=1, timestamp_ms=0, manifest_list="x", summary=dict(summary)
+    )
+
+
+def test_an_append_only_snapshot_reports_its_records_as_live():
+    assert _snapshot(**{"total-records": "87"}).live_records == 87
+
+
+def test_delete_files_come_off_the_live_count():
+    # Measured against the testbed: airports-edits reports 3006 records and
+    # 716 position deletes, and a count(*) over it returns 2290.
+    snapshot = _snapshot(
+        **{"total-records": "3006", "total-position-deletes": "716"},
+    )
+    assert snapshot.live_records == 2290
+
+
+def test_equality_deletes_count_too():
+    snapshot = _snapshot(
+        **{
+            "total-records": "100",
+            "total-position-deletes": "10",
+            "total-equality-deletes": "5",
+        }
+    )
+    assert snapshot.live_records == 85
+
+
+def test_a_snapshot_without_a_record_count_reports_none():
+    assert _snapshot(operation="append").live_records is None
+
+
+def test_nonsense_delete_counters_do_not_crash_the_count():
+    assert _snapshot(**{"total-records": "10", "total-position-deletes": "???"}).live_records == 10
+
+
+def test_deletes_can_never_push_the_count_below_zero():
+    assert _snapshot(**{"total-records": "10", "total-position-deletes": "99"}).live_records == 0

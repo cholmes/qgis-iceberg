@@ -11,15 +11,18 @@ import urllib.request
 
 import pytest
 
-from iceberg_toolkit.core import catalog, diff, metadata, query
-from iceberg_toolkit.qgis_io import duckdb_env
+from iceberg_toolkit.core import catalog, diff, metadata, query, restcat, scope
+from iceberg_toolkit.qgis_io import duckdb_env, iceberg_layer
 from iceberg_toolkit.qgis_io.runner import Runner
 
 pytestmark = pytest.mark.live
 
 BASE = "https://data.source.coop/portolan-mirrors/iceberg-testbed/"
-SMALL = BASE + "single-snapshot/ch-aerodromes/collection.json"
-VERSIONED = BASE + "versioned/airports-edits/collection.json"
+SMALL = BASE + "standalone/ch-aerodromes/collection.json"
+VERSIONED = BASE + "standalone/airports-edits/collection.json"
+# No geometry column at all: the Browser panel marks these as attribute tables.
+ATTRIBUTES_ONLY = BASE + "hydrography/nhd-fcode/collection.json"
+REST_CATALOG = BASE + "hydrography/iceberg-rest"
 
 
 def fetch(url: str) -> dict:
@@ -99,3 +102,69 @@ def test_materializes_a_geopackage(runner, tmp_path):
     )
     runner.run(statements)
     assert gpkg.stat().st_size > 10_000
+
+
+def test_the_attribute_table_has_no_geometry_column():
+    table = resolve(ATTRIBUTES_ONLY)
+    assert table.columns
+    assert table.geometry_columns == ()
+
+
+def test_the_hydrography_rest_catalog_lists_its_tables():
+    config = fetch(restcat.config_url(restcat.normalized_base(REST_CATALOG)))
+    prefix = restcat.prefix_of(config)
+    base = restcat.normalized_base(REST_CATALOG)
+    namespaces = restcat.parse_namespaces(fetch(restcat.namespaces_url(base, prefix)))
+    assert namespaces
+    tables = restcat.parse_tables(fetch(restcat.tables_url(base, prefix, namespaces[0])))
+    assert len(tables) == 15
+
+
+# -- scope: counts without a scan, and bbox filters that land ------------
+
+PROJECTED = BASE + "standalone/east-hampton-flood-zones/collection.json"
+
+
+def test_the_row_count_comes_from_metadata_alone():
+    # No scan: arithmetic over the snapshot summary, checked against the
+    # count the collection states.
+    table = resolve(SMALL)
+    assert table.row_count == 87
+
+
+def test_the_row_count_subtracts_deletes_on_a_merge_on_read_table():
+    table = resolve(VERSIONED)
+    assert table.current_snapshot.total_records > table.row_count
+    assert table.row_count == 2290
+
+
+def test_the_metadata_row_count_matches_an_actual_count(runner):
+    table = resolve(VERSIONED)
+    spec = query.ScanSpec(table.source_url or "", limit=None)
+    rows = runner.run(list(query.session_setup_sql()), query.count_sql(spec))
+    assert rows == [(table.row_count,)]
+
+
+def test_a_lon_lat_bbox_filters_a_projected_table(runner):
+    # EPSG:2263, US survey feet: before the bbox was reprojected, this
+    # filter matched nothing at all.
+    table = resolve(PROJECTED)
+    assert table.geometry_columns[0].crs == "EPSG:2263"
+    spec = iceberg_layer.build_spec(
+        table,
+        snapshot_id=None,
+        bbox=query.BBox(-72.3, 40.9, -72.1, 41.0),
+        limit=None,
+    )
+    assert "ST_Transform" in query.select_sql(spec)
+    (count,) = runner.run(list(query.session_setup_sql()), query.count_sql(spec))
+    assert 0 < count[0] < table.row_count
+
+
+def test_a_bbox_count_scopes_a_big_table(runner):
+    table = resolve(BASE + "hydrography/nhd-flowline/collection.json")
+    assert table.row_count == 1_943_065
+    inside = iceberg_layer.count_in_bbox(runner, table, query.BBox(-122.6, 37.2, -121.6, 38.2))
+    # A Bay Area window: far fewer rows than the state, and well under the
+    # default limit, so a view-scoped load returns all of them.
+    assert 0 < inside < scope.DEFAULT_LIMIT

@@ -38,18 +38,38 @@ toolbar button (or *Plugins ▸ Iceberg Toolkit ▸ Add Iceberg Table…*). Past
 raw Iceberg `metadata.json` URL or a STAC collection with iceberg assets, or
 switch to the *Saved tables* tab for ready-to-load public tables — the
 [iceberg-testbed](https://data.source.coop/portolan-mirrors/iceberg-testbed/catalog.json)
-singles, its versioned tables, and the
+standalone tables, its NHDPlus HR hydrography group, and the
 [iceberg-go geo test fixtures](https://data.source.coop/c-loftus/iceberg-geo-test-fixtures/catalog.json).
 The saved tables are yours: edit groups and entries on the plugin's page in
-*Settings ▸ Options* (the gear button in the dialog takes you there). For big
-tables, check *Only the current map view* and/or set a row limit; the testbed's
-largest table has 58 million rows.
+*Settings ▸ Options* (the gear button in the dialog takes you there).
+
+Picking a table reads its metadata and says what a load would get: its exact
+row count (arithmetic over the snapshot summary — no data is read), its CRS,
+and one sentence naming the outcome. A table that fits under the row limit
+loads whole, with no limit in the query at all. One that does not is your
+choice: scope it to the current map view (*Count rows in view* says whether
+that fits before you commit), or raise the limit. The testbed's largest table
+has 58 million rows.
+
+A row limit on its own is a safety net, not a selection — `LIMIT` with no
+`ORDER BY` keeps whichever row groups the parallel scan finished first, which
+on a spatially sorted table means complete blocks scattered over the whole
+extent rather than a clipped region. The dialog says so rather than leaving you
+to discover it on the map.
 
 Have a real Iceberg catalog (Polaris, Lakekeeper, Cloudflare R2 Data Catalog,
 S3 Tables, ...)? In the Browser panel, right-click **Iceberg Catalogs ▸ New
 Catalog Connection…**, point it at the REST endpoint (with an optional warehouse
 and bearer token), and browse namespaces and tables; a double click loads a
-table.
+table: whole if it fits under 500,000 rows, otherwise scoped to the current map
+view, and the message bar says which happened. Right-click a loaded layer for
+*Reload at Current Map View* to read it again where you are now. Tables with a
+geometry column wear the Iceberg icon, tables without one
+QGIS's attribute-table icon, so you can see what will land on the map. To try
+it without a service, the testbed's hydrography group ships a static REST
+catalog — paste
+`https://data.source.coop/portolan-mirrors/iceberg-testbed/hydrography/iceberg-rest`
+as the catalog URI and leave warehouse and token empty.
 
 ### DuckDB setup
 
@@ -83,8 +103,12 @@ plugin-own committer, why the macOS sidecar) are written up in
 ## Test data
 
 The [iceberg-testbed](https://data.source.coop/portolan-mirrors/iceberg-testbed/catalog.json)
-on Source Cooperative: 13 static Iceberg v3 tables from 87 rows to 58 million, three
-CRSs, and a `versioned/` group with real snapshot histories (one table appended daily).
+on Source Cooperative: 28 static Iceberg v3 tables, 72 million rows in all. Its
+`standalone/` group holds 13 unrelated tables from 45 rows to 58 million, across five
+CRSs, three of them with real snapshot histories (one appended to daily). Its
+`hydrography/` group holds 15 NHDPlus HR tables for California that join to each
+other — 11 with geometry, 4 attribute-only — reachable both as individual tables and
+through a static Iceberg REST catalog that needs no running service.
 
 ## Development
 

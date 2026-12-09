@@ -9,11 +9,13 @@ the GUI.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from qgis.core import (
     Qgis,
+    QgsApplication,
     QgsDataCollectionItem,
     QgsDataItem,
     QgsDataItemProvider,
@@ -23,11 +25,12 @@ from qgis.core import (
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction
 
-from ..core import restcat
+from ..core import restcat, scope
 from ..core.errors import IcebergToolkitError
 from ..core.i18n import _
 from ..qgis_io import duckdb_env, iceberg_layer, rest_client, tasks
 from ..qgis_io import settings as settings_mod
+from ..qgis_io.canvas import canvas_bbox
 from ..qgis_io.runner import Runner
 
 if TYPE_CHECKING:
@@ -36,8 +39,42 @@ if TYPE_CHECKING:
 PROVIDER_KEY = "iceberg_toolkit"
 _ICON = Path(__file__).resolve().parent.parent / "icon.svg"
 _ROOT_PATH = "iceberg:/"
-# Browser loads skip the scope dialog, so they get a safety net.
-_DEFAULT_LIMIT = 500_000
+# Telling a geometry table from an attribute table costs one load-table
+# call each, so a wide namespace stops probing and shows plain icons.
+_PROBE_LIMIT = 100
+
+
+@dataclass(frozen=True)
+class Hint:
+    """What a table's schema says about it, for its icon and tooltip.
+
+    ``spatial`` is None when the schema could not be read, which leaves
+    the icon neutral rather than claiming the table has no geometry.
+    """
+
+    spatial: bool | None = None
+    tooltip: str = ""
+
+
+def probe(client: rest_client.RestCatalog, table: restcat.TableName) -> Hint:
+    """Read ``table``'s schema far enough to say whether it is geospatial.
+
+    An unreadable table is still worth listing, just without the hint.
+    """
+    try:
+        parsed = client.load(table)
+    except IcebergToolkitError:
+        return Hint()
+    geometry = parsed.geometry_columns
+    if not geometry:
+        return Hint(
+            spatial=False,
+            tooltip=_("Attribute table: no geometry column ({count} columns)").format(
+                count=len(parsed.columns)
+            ),
+        )
+    names = ", ".join(f"{column.name} ({column.crs})" for column in geometry)
+    return Hint(spatial=True, tooltip=_("Geometry: {columns}").format(columns=names))
 
 
 def _saved() -> tuple[restcat.CatalogEntry, ...]:
@@ -94,11 +131,19 @@ class TableItem(QgsDataItem):
         client: rest_client.RestCatalog,
         table: restcat.TableName,
         path: str,
+        hint: Hint = Hint(),
     ) -> None:
         super().__init__(Qgis.BrowserItemType.Custom, parent, table.name, path, PROVIDER_KEY)
         self._client = client
         self._table = table
-        self.setIcon(QIcon(str(_ICON)))
+        # A table with no geometry loads as an attribute table, so it wears
+        # QGIS's own attribute-table icon instead of the Iceberg one.
+        if hint.spatial is False:
+            self.setIcon(QgsApplication.getThemeIcon("/mIconTableLayer.svg"))
+        else:
+            self.setIcon(QIcon(str(_ICON)))
+        if hint.tooltip:
+            self.setToolTip(hint.tooltip)
         self.setState(Qgis.BrowserItemState.Populated)
 
     def handleDoubleClick(self) -> bool:
@@ -113,6 +158,11 @@ class TableItem(QgsDataItem):
         return [add]
 
     def _load(self) -> None:
+        """Load the table: whole when it fits, else what the map view holds.
+
+        The whole-table row count is arithmetic over the snapshot summary,
+        so this costs nothing to decide; only the loading itself reads data.
+        """
         from qgis.utils import iface
 
         if iface is None:
@@ -127,11 +177,23 @@ class TableItem(QgsDataItem):
         runner = Runner(backend)
         client, table = self._client, self._table
         title = table.name
+        view = canvas_bbox(iface)
+        chosen: dict[str, scope.Plan] = {}
 
         def work() -> iceberg_layer.Materialized:
             parsed = client.load(table)
+            # The view is never counted here - that costs a full read - so a
+            # table too big to take whole is loaded at the view with the
+            # limit as a net, and the outcome message says if the net bit.
+            plan = scope.choose(
+                parsed.row_count, has_view=view is not None, limit=scope.DEFAULT_LIMIT
+            )
+            chosen["plan"] = plan
             spec = iceberg_layer.build_spec(
-                parsed, snapshot_id=None, bbox=None, limit=_DEFAULT_LIMIT
+                parsed,
+                snapshot_id=None,
+                bbox=view if plan.use_view else None,
+                limit=plan.effective_limit,
             )
             return iceberg_layer.materialize(runner, spec, title, iceberg_layer.srs_of(parsed))
 
@@ -144,12 +206,15 @@ class TableItem(QgsDataItem):
                 )
                 return
             layer = iceberg_layer.load(iface, task.result)
+            plan = chosen.get("plan", scope.Plan(limit=scope.DEFAULT_LIMIT))
+            count = layer.featureCount()
+            truncated = plan.truncates or count >= scope.DEFAULT_LIMIT
             iface.messageBar().pushMessage(
                 _("Iceberg Toolkit"),
-                _("Added {name} with {count} features.").format(
-                    name=layer.name(), count=layer.featureCount()
+                _("{name}: {outcome}").format(
+                    name=layer.name(), outcome=scope.outcome(plan, count)
                 ),
-                level=Qgis.MessageLevel.Success,
+                level=Qgis.MessageLevel.Warning if truncated else Qgis.MessageLevel.Success,
             )
 
         task = tasks.make_task(_("Iceberg: load table"), work)
@@ -189,9 +254,12 @@ class NamespaceItem(QgsDataCollectionItem):
         except IcebergToolkitError as error:
             children.append(QgsErrorItem(None, str(error), f"{self.path()}/error"))
             return children
-        children.extend(
-            TableItem(None, self._client, table, f"{self.path()}/{table.name}") for table in found
-        )
+        probing = len(found) <= _PROBE_LIMIT
+        for table in found:
+            hint = probe(self._client, table) if probing else Hint()
+            children.append(
+                TableItem(None, self._client, table, f"{self.path()}/{table.name}", hint)
+            )
         return children
 
 

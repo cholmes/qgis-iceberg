@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ..core import metadata, query
+from ..core import metadata, query, scope
 from ..core.errors import MetadataError
 from . import network
 from . import settings as settings_mod
@@ -77,7 +77,9 @@ def build_spec(
     """The scan spec for one materialization of ``table``.
 
     Columns GDAL cannot write into a GeoPackage — struct, list, and map
-    columns such as a bbox covering — are excluded.
+    columns such as a bbox covering — are excluded. A bbox is taken as
+    lon/lat and reprojected into the table's own CRS by the SQL, so a
+    canvas extent filters a projected table correctly.
     """
     excluded = tuple(
         column.name
@@ -86,14 +88,29 @@ def build_spec(
     )
     geometry = table.geometry_columns[0].name if table.geometry_columns else "geometry"
     source = table.source_url or ""
+    columns = table.geometry_columns
     return query.ScanSpec(
         metadata_url=source,
         snapshot_id=snapshot_id,
         geometry_column=geometry,
         exclude_columns=excluded,
         bbox=bbox,
+        bbox_crs=query.DEFAULT_BBOX_CRS,
+        geometry_crs=columns[0].crs if columns else None,
         limit=limit,
     )
+
+
+def count_in_bbox(runner: Runner, table: TableMetadata, bbox: query.BBox) -> int:
+    """How many rows of ``table`` fall inside ``bbox``. Blocking: use a task.
+
+    This is the one number that costs a real read — the whole-table count
+    is arithmetic over the snapshot summary — so callers ask for it only
+    when the user does.
+    """
+    spec = build_spec(table, snapshot_id=None, bbox=bbox, limit=None)
+    rows = runner.run(list(query.session_setup_sql()), query.count_sql(spec))
+    return int(rows[0][0]) if rows and rows[0] else 0
 
 
 def srs_of(table: TableMetadata) -> str | None:
@@ -224,8 +241,8 @@ def needs_restore(layer: Any) -> bool:
     return path is not None and not path.exists()
 
 
-def restore(runner: Runner, saved: SavedLayer) -> Materialized:
-    """Materialize a saved layer's scope again. Blocking; run inside a task."""
+def _head(saved: SavedLayer) -> tuple[TableMetadata, int | None]:
+    """``saved``'s table as it stands now, and the snapshot still to read."""
     document = network.fetch_json(saved.metadata_url)
     table = metadata.parse(document, source_url=saved.metadata_url)
     snapshot_id = saved.snapshot_id
@@ -234,9 +251,41 @@ def restore(runner: Runner, saved: SavedLayer) -> Materialized:
             table.snapshot(snapshot_id)
         except MetadataError:
             snapshot_id = None  # the pinned snapshot expired; read the head
+    return table, snapshot_id
+
+
+def restore(runner: Runner, saved: SavedLayer) -> Materialized:
+    """Materialize a saved layer's scope again. Blocking; run inside a task."""
+    table, snapshot_id = _head(saved)
     spec = build_spec(table, snapshot_id=snapshot_id, bbox=saved.bbox, limit=saved.limit)
     srs = saved.srs or srs_of(table)
     return materialize(runner, spec, saved.title or "iceberg_table", srs)
+
+
+def is_ours(layer: Any) -> bool:
+    """Whether ``layer`` came from this plugin and can be reloaded."""
+    return bool(settings_mod.layer_property(layer, settings_mod.METADATA_URL))
+
+
+def reload_at(
+    runner: Runner, saved: SavedLayer, view: query.BBox | None, limit: int | None
+) -> tuple[Materialized, scope.Plan]:
+    """Read ``saved``'s table again, deciding the scope from its size.
+
+    Unlike :func:`restore`, which repeats a saved scope exactly, this
+    re-decides: a table that fits under ``limit`` comes back whole, a
+    larger one comes back scoped to ``view``. Blocking; run inside a task.
+    """
+    table, snapshot_id = _head(saved)
+    plan = scope.choose(table.row_count, has_view=view is not None, limit=limit)
+    spec = build_spec(
+        table,
+        snapshot_id=snapshot_id,
+        bbox=view if plan.use_view else None,
+        limit=plan.effective_limit,
+    )
+    srs = saved.srs or srs_of(table)
+    return materialize(runner, spec, saved.title or "iceberg_table", srs), plan
 
 
 def reopen(layer: Any, made: Materialized) -> None:

@@ -17,6 +17,7 @@ class IcebergToolkitPlugin:
         self.history_action: Any = None
         self.export_action: Any = None
         self.context_action: Any = None
+        self.reload_action: Any = None
         self._dialog: Any = None
         self._history: Any = None
         self._export: Any = None
@@ -44,6 +45,11 @@ class IcebergToolkitPlugin:
         self.iface.addPluginToMenu(_("Iceberg Toolkit"), self.export_action)
         self.context_action = QAction(_("Save as Iceberg Table…"), self.iface.mainWindow())
         self.context_action.triggered.connect(self._open_export_for_current)
+        self.reload_action = QAction(_("Reload at Current Map View"), self.iface.mainWindow())
+        self.reload_action.setToolTip(
+            _("Read this Iceberg table again, keeping only what the map view holds")
+        )
+        self.reload_action.triggered.connect(self._reload_current)
         self.iface.layerTreeView().contextMenuAboutToShow.connect(self._extend_context_menu)
         from qgis.core import QgsApplication
 
@@ -74,8 +80,10 @@ class IcebergToolkitPlugin:
             if action is not None:
                 self.iface.removePluginMenu(_("Iceberg Toolkit"), action)
                 action.deleteLater()
-        if self.context_action is not None:
-            self.context_action.deleteLater()
+        for action in (self.context_action, self.reload_action):
+            if action is not None:
+                action.deleteLater()
+        self.reload_action = None
         self.action = None
         self.history_action = None
         self.export_action = None
@@ -142,14 +150,23 @@ class IcebergToolkitPlugin:
         self._export.show_for_layer(self.iface.layerTreeView().currentLayer())
 
     def _extend_context_menu(self, menu: Any) -> None:
-        """Slip our entry into a vector layer's Export submenu."""
+        """Slip our entries into a vector layer's context menu.
+
+        Export goes into the built-in Export submenu, where saving a layer
+        elsewhere belongs; reloading is not an export, so it sits at the
+        top level, and only on layers this plugin made.
+        """
         from qgis.core import QgsMapLayerType
+
+        from .qgis_io import iceberg_layer
 
         layer = self.iface.layerTreeView().currentLayer()
         if layer is None or layer.type() != QgsMapLayerType.VectorLayer:
             return
         target = self._export_submenu(menu) or menu
         target.addAction(self.context_action)
+        if iceberg_layer.is_ours(layer):
+            menu.addAction(self.reload_action)
 
     @staticmethod
     def _export_submenu(menu: Any) -> Any:
@@ -165,6 +182,64 @@ class IcebergToolkitPlugin:
             if submenu is not None and submenu.title().replace("&", "") in titles:
                 return submenu
         return None
+
+    def _reload_current(self) -> None:
+        """Read the selected Iceberg layer again, scoped to the map view."""
+        from qgis.core import Qgis
+
+        from .core import scope
+        from .qgis_io import duckdb_env, iceberg_layer, tasks
+        from .qgis_io.canvas import canvas_bbox
+        from .qgis_io.runner import Runner
+
+        layer = self.iface.layerTreeView().currentLayer()
+        if layer is None or not iceberg_layer.is_ours(layer):
+            return
+        bar = self.iface.messageBar()
+        try:
+            backend = duckdb_env.probe()
+        except IcebergToolkitError as error:
+            bar.pushMessage(_("Iceberg Toolkit"), str(error), level=Qgis.MessageLevel.Warning)
+            return
+        saved = iceberg_layer.saved_layer(layer)
+        view = canvas_bbox(self.iface)
+        runner = Runner(backend)
+        layer_id = layer.id()
+
+        def work() -> tuple[iceberg_layer.Materialized, scope.Plan]:
+            return iceberg_layer.reload_at(runner, saved, view, scope.DEFAULT_LIMIT)
+
+        def done(task: Any) -> None:
+            from qgis.core import QgsProject
+
+            if task.error is not None:
+                bar.pushMessage(
+                    _("Iceberg Toolkit"),
+                    _("Could not reload: {error}").format(error=task.error),
+                    level=Qgis.MessageLevel.Warning,
+                )
+                return
+            target = QgsProject.instance().mapLayer(layer_id)
+            if target is None:
+                return  # the user removed it while the read was running
+            made, plan = task.result
+            iceberg_layer.reopen(target, made)
+            count = target.featureCount()
+            bar.pushMessage(
+                _("Iceberg Toolkit"),
+                _("{name}: {outcome}").format(
+                    name=target.name(), outcome=scope.outcome(plan, count)
+                ),
+                level=(
+                    Qgis.MessageLevel.Warning
+                    if count >= scope.DEFAULT_LIMIT
+                    else Qgis.MessageLevel.Success
+                ),
+            )
+
+        task = tasks.make_task(_("Iceberg: reload at map view"), work)
+        task.on_cancel = runner.cancel
+        tasks.submit(task, done)
 
     def _open_history(self) -> None:
         """Open the snapshot history dock."""

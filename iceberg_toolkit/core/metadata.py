@@ -71,6 +71,24 @@ class Snapshot:
         return int(value) if value is not None else None
 
     @property
+    def live_records(self) -> int | None:
+        """The rows a read of this snapshot returns, or None when unstated.
+
+        ``total-records`` counts the records the data files hold, which on
+        a merge-on-read table still counts rows a delete file has since
+        removed. Subtracting the snapshot's own delete counts gives the
+        number a ``SELECT count(*)`` returns, without reading any data —
+        checked against every table in the public testbed.
+        """
+        total = self.total_records
+        if total is None:
+            return None
+        deletes = _summary_int(self.summary, "total-position-deletes") + _summary_int(
+            self.summary, "total-equality-deletes"
+        )
+        return max(total - deletes, 0)
+
+    @property
     def when(self) -> dt.datetime:
         """The snapshot's commit time, timezone-aware UTC."""
         return dt.datetime.fromtimestamp(self.timestamp_ms / 1000, tz=dt.UTC)
@@ -117,6 +135,12 @@ class TableMetadata:
             if snap.snapshot_id == snapshot_id:
                 return snap
         raise MetadataError(f"the table has no snapshot {snapshot_id}")
+
+    @property
+    def row_count(self) -> int | None:
+        """Rows the table currently holds, free of any scan; None if unstated."""
+        snapshot = self.current_snapshot
+        return snapshot.live_records if snapshot is not None else 0
 
     @property
     def geometry_columns(self) -> tuple[Column, ...]:
@@ -245,3 +269,15 @@ def _current_schema(document: Json) -> Json:
 
 def _maybe_int(value: Any) -> int | None:
     return None if value is None else int(value)
+
+
+def _summary_int(summary: Json, key: str) -> int:
+    """A snapshot summary's integer under ``key``; 0 when absent or odd.
+
+    Summaries store their numbers as strings, and a writer that leaves a
+    counter out means zero.
+    """
+    try:
+        return int(summary.get(key, 0) or 0)
+    except (TypeError, ValueError):
+        return 0

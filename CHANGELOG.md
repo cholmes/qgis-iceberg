@@ -30,7 +30,32 @@
   wrote. Zstd by default.
 - Iceberg REST catalog browsing: an "Iceberg Catalogs" entry in the
   Browser panel; save a connection (URI, optional warehouse and bearer
-  token), expand namespaces, double-click a table to load it.
+  token), expand namespaces, double-click a table to load it. A table
+  with no geometry column shows QGIS's attribute-table icon instead of
+  the Iceberg one, and every table's tooltip names its geometry columns
+  and their CRS.
+- Loads say what they will read before they run. A table's exact row
+  count comes free from its snapshot summary (records minus delete
+  files), so the add dialog states the size, the CRS and the outcome on
+  selection; a table that fits under the row limit loads whole, with no
+  LIMIT in the query. *Count rows in view* measures a map view before
+  you commit to it — the one number that costs a real read.
+- A row limit no longer truncates silently. The dialog and the message
+  bar both say when it bit, and that rows over a bare limit are blocks
+  scattered across the table rather than a region, because `LIMIT` with
+  no `ORDER BY` keeps whichever row groups the parallel scan finished
+  first.
+- Browser double-click loads a table whole when it fits, and scoped to
+  the current map view when it does not, instead of silently taking the
+  first 500,000 rows. Loaded layers gain a *Reload at Current Map View*
+  entry in their context menu.
+- Fixed: a map-view filter against a table whose geometry is in a
+  projected CRS matched no rows at all — the canvas rectangle was passed
+  as lon/lat degrees against, say, EPSG:2263 feet. The rectangle is now
+  reprojected into the table's CRS in SQL.
+- Saved tables follow the testbed's new three-group layout: 13
+  standalone tables, the 15 NHDPlus HR hydrography tables for
+  California, and the iceberg-go geospatial fixtures.
 
 ## v0.0.1
 
