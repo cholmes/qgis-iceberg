@@ -168,3 +168,74 @@ def test_a_bbox_count_scopes_a_big_table(runner):
     # A Bay Area window: far fewer rows than the state, and well under the
     # default limit, so a view-scoped load returns all of them.
     assert 0 < inside < scope.DEFAULT_LIMIT
+
+
+# -- the published static catalog, walked by the real walker -------------
+
+
+def test_the_published_static_catalog_walks_through_catalog_source(tmp_path):
+    """Mirror the testbed's static catalog to disk, then walk it.
+
+    The remote tree serves extension-less names, which a filesystem
+    cannot hold: ``v1/namespaces`` is both the list of namespaces and the
+    directory holding each one's record. Object storage allows that
+    because its keys only look like paths. So a mirror has to suffix its
+    documents, which is what ``localcat.local_path`` is for - and this
+    test is the proof that the rule is what makes a local copy possible.
+    """
+    from iceberg_toolkit.core import connections, localcat
+    from iceberg_toolkit.qgis_io import catalog_source
+
+    namespace = ("nhdplus_hr",)
+    wanted = {
+        localcat.config_path(): localcat.config_path(),
+        localcat.namespaces_path(): localcat.namespaces_path(),
+        localcat.namespace_path(namespace): localcat.namespace_path(namespace),
+        localcat.tables_path(namespace): localcat.tables_path(namespace),
+    }
+    for relative in wanted:
+        target = tmp_path / localcat.local_path(relative)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(fetch(f"{REST_CATALOG}/{relative}")), encoding="utf-8")
+    # One table pointer, enough to prove a load resolves end to end.
+    table_relative = localcat.table_path(namespace, "nhd_fcode")
+    target = tmp_path / localcat.local_path(table_relative)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(fetch(f"{REST_CATALOG}/{table_relative}")), encoding="utf-8")
+
+    source = catalog_source.source_for(
+        connections.Connection(name="Mirror", kind=connections.KIND_STATIC, uri=str(tmp_path))
+    )
+    assert not source.stac()
+    assert source.namespaces() == (namespace,)
+    tables = source.tables(namespace)
+    assert len(tables) == 15
+    loaded = source.load(restcat.TableName(namespace, "nhd_fcode"))
+    # The published pointer embeds the metadata, so this needs no second
+    # fetch - and it is still the same TableMetadata every caller wants.
+    assert loaded.geometry_columns == ()
+    assert loaded.row_count == 122
+
+
+def test_a_level_read_gives_the_counts_the_browse_list_shows(tmp_path):
+    from iceberg_toolkit.core import connections, localcat
+    from iceberg_toolkit.qgis_io import catalog_source
+
+    namespace = ("nhdplus_hr",)
+    for relative in (
+        localcat.config_path(),
+        localcat.tables_path(namespace),
+        localcat.table_path(namespace, "nhd_fcode"),
+    ):
+        target = tmp_path / localcat.local_path(relative)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(fetch(f"{REST_CATALOG}/{relative}")), encoding="utf-8")
+    source = catalog_source.source_for(
+        connections.Connection(name="Mirror", kind=connections.KIND_STATIC, uri=str(tmp_path))
+    )
+    level = catalog_source.read_level(source, namespace)
+    assert len(level.tables) == 15
+    # Only the one pointer was mirrored, so only it has details - and the
+    # others are still listed, which is the behaviour that matters.
+    assert level.details["nhd_fcode"].rows == 122
+    assert level.details["nhd_fcode"].geometry == ""

@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+- One notion of a catalog, local or remote. Catalogs, "saved tables" and
+  pasted URLs were three unrelated models with no shared type, storage or
+  editor; now there is a single `Connection`, and a user's own group of
+  tables is a static catalog they own whose namespaces are the groups.
+  An **Iceberg** root in the Browser lists every catalog, with the
+  actions a QGIS database connection has - new, edit, duplicate, remove,
+  refresh - plus *Save Connections…* / *Load Connections…* in our own
+  exchange file, since QGIS's dialog takes a closed list of providers.
+  An export withholds bearer tokens unless asked.
+- **My Catalog** is a real static Iceberg catalog: a folder of JSON files
+  laid out as REST responses, so other tools can read it and the folder
+  publishes as it stands. Its location is settable in Options. Tables you
+  add by URL are recorded there; tables can be hidden or removed from the
+  catalog, and removal forgets a pointer rather than touching any data.
+  A table recorded from elsewhere is marked as a reference, because its
+  own catalog still holds the authoritative pointer.
+- **Add Iceberg Data** is now a tab in the Data Source Manager, beside
+  PostgreSQL and GeoPackage, and the toolbar button hosts the same widget
+  in a window - one implementation, two homes. Its Browse list shows the
+  row count of every table in a namespace, which no built-in provider
+  does: for a real database that count is expensive, and for an Iceberg
+  table it is arithmetic over the snapshot summary.
+- Say **working copy** and mean it. Adding a table copies rows into a
+  GeoPackage on disk rather than opening the table, and the wording now
+  says so everywhere, since QGIS's *add layer* otherwise promises a live
+  view. The folder is settable in Options, because these are ordinary
+  GeoPackages worth reaching from other tools.
+- No row limit unless you ask for one. The whole table is the default at
+  any size; past a million rows the panel states the cost and
+  pre-selects the current map view, with the whole table one click away.
+- A STAC `catalog.json` now browses as a tree instead of erroring: the
+  child-link walk had been written, tested and never wired to anything.
+- A `current-snapshot-id` of -1 reads as an empty table rather than an
+  error. The spec omits the key; writers in the wild use -1.
+- Saved tables are no longer edited in Options: the page is three
+  locations and the DuckDB path. Existing profiles keep their catalogs
+  and their saved tables, which become groups in My Catalog.
+
 - Read path: open a table from a `metadata.json` or STAC collection URL via
   *Layer ▸ Add Iceberg Table…*, scoped by canvas extent and row limit, loaded
   as a local GeoPackage layer. Time travel plumbing (`snapshot_from_id`) is in

@@ -1,11 +1,16 @@
-"""Decide what a load will actually read, and say so in one sentence.
+"""Decide what a working copy will hold, and say so in one sentence.
+
+Adding an Iceberg table to a project does not open the table: it copies
+rows out of it into a GeoPackage on the user's disk, which is what they
+then edit. That copy is the working copy, and everything here exists so
+that its contents are never a surprise.
 
 A row limit is a safety net, not a selection: DuckDB's ``LIMIT`` with no
 ``ORDER BY`` keeps whichever row groups the parallel scan finished first,
 so on a spatially sorted table it returns complete blocks scattered over
 the whole extent rather than a clipped region. That is defensible as a
 guard against a 58-million-row table and indefensible as a silent
-default, so every load states its outcome before it runs.
+default, so every copy states its outcome before it runs.
 
 The numbers come free: a table's row count is arithmetic over its current
 snapshot's summary (:attr:`~.metadata.Snapshot.live_records`), no scan
@@ -21,8 +26,15 @@ from dataclasses import dataclass
 
 from .i18n import _
 
-#: What the Browser's double-click uses when nobody chose a limit.
+#: The limit offered when a user asks for one. Nothing applies it
+#: unasked: a whole table is the default, however large.
 DEFAULT_LIMIT = 500_000
+
+#: Above this many rows, copying the whole table is worth a word first.
+#: Not a cap - the user may still take the lot - but at this size the
+#: download is minutes rather than seconds, and the map view is usually
+#: what they actually wanted.
+WARN_ROWS = 1_000_000
 
 
 @dataclass(frozen=True)
@@ -110,13 +122,13 @@ def _describe_view(plan: Plan) -> str:
     rows, limit = plan.view_rows, plan.limit
     if rows is None:
         if limit is None:
-            return _("Loads everything in the current map view.")
+            return _("Copies everything in the current map view.")
         return _(
-            "Loads what is in the current map view, up to {limit} rows. "
+            "Copies what is in the current map view, up to {limit} rows. "
             "Count rows in view to see whether that is all of them."
         ).format(limit=_n(limit))
     if plan.fits:
-        return _("Loads all {rows} rows in the current map view.").format(rows=_n(rows))
+        return _("Copies all {rows} rows in the current map view.").format(rows=_n(rows))
     return _(
         "The current map view holds {rows} rows, over the {limit} row limit. "
         "Zoom in, or raise the limit: a limit alone keeps scattered blocks, "
@@ -128,10 +140,10 @@ def _describe_whole(plan: Plan) -> str:
     rows, limit = plan.total_rows, plan.limit
     if rows is None:
         if limit is None:
-            return _("Loads the whole table.")
-        return _("Loads the whole table, up to {limit} rows.").format(limit=_n(limit))
+            return _("Copies the whole table.")
+        return _("Copies the whole table, up to {limit} rows.").format(limit=_n(limit))
     if plan.fits:
-        return _("Loads the whole table: all {rows} rows.").format(rows=_n(rows))
+        return _("Copies the whole table: all {rows} rows.").format(rows=_n(rows))
     return _(
         "The table holds {rows} rows and the limit is {limit}. "
         "Those {limit} rows are blocks scattered across the whole table, not a "
@@ -145,13 +157,33 @@ def outcome(plan: Plan, loaded: int) -> str:
         total = plan.available_rows
         if total is None:
             return _(
-                "Added {loaded} rows — the row limit was reached, so this is part of "
+                "Copied {loaded} rows — the row limit was reached, so this is part of "
                 "the table, in blocks scattered across it."
             ).format(loaded=_n(loaded))
         return _(
-            "Added {loaded} of {total} rows — the row limit was reached, so this is "
+            "Copied {loaded} of {total} rows — the row limit was reached, so this is "
             "part of the table, in blocks scattered across it."
         ).format(loaded=_n(loaded), total=_n(total))
     if plan.use_view:
-        return _("Added {loaded} rows: everything in the map view.").format(loaded=_n(loaded))
-    return _("Added {loaded} rows: the whole table.").format(loaded=_n(loaded))
+        return _("Copied {loaded} rows: everything in the map view.").format(loaded=_n(loaded))
+    return _("Copied {loaded} rows: the whole table.").format(loaded=_n(loaded))
+
+
+def should_warn(total_rows: int | None, *, use_view: bool = False) -> bool:
+    """Whether copying this table whole deserves a word of warning first.
+
+    An unknown row count never warns: guessing would train users to
+    dismiss the warning, which is worse than not showing it.
+    """
+    if use_view or total_rows is None:
+        return False
+    return total_rows > WARN_ROWS
+
+
+def warning(total_rows: int) -> str:
+    """Why a table this size is worth a moment's thought."""
+    return _(
+        "{rows} rows is a large working copy: expect a long download and a "
+        "GeoPackage to match. The current map view is usually what you want; "
+        "the whole table is still one click away."
+    ).format(rows=_n(total_rows))

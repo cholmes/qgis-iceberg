@@ -120,8 +120,13 @@ class TableMetadata:
 
     @property
     def current_snapshot(self) -> Snapshot | None:
-        """The snapshot the table currently shows, or None for an empty table."""
-        if self.current_snapshot_id is None:
+        """The snapshot the table currently shows, or None for an empty table.
+
+        The spec writes "no current snapshot" as a missing key, and
+        writers in the wild also write -1 for it. Both mean an empty
+        table, so neither is an error.
+        """
+        if self.current_snapshot_id is None or self.current_snapshot_id < 0:
             return None
         return self.snapshot(self.current_snapshot_id)
 

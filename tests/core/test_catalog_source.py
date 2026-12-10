@@ -226,3 +226,52 @@ def test_an_unsuffixed_tree_reads_too(tmp_path: Path):
     source = catalog_source.source_for(connection_for(root))
     assert not source.stac()
     assert source.namespaces() == (("roads",),)
+
+
+# -- what the Add Iceberg Data list shows --------------------------------
+#
+# read_level is the Browse tab's whole reading step, kept out of the Qt
+# class so it tests here rather than only by hand in QGIS.
+
+
+def test_a_level_read_carries_the_counts_and_geometry(rest_catalog: Path):
+    from iceberg_toolkit.qgis_io.catalog_source import read_level
+
+    source = catalog_source.source_for(connection_for(rest_catalog))
+    top = read_level(source, ())
+    assert top.namespaces == (("roads",),)
+    # Nothing is listed as a table at the top level, only namespaces.
+    assert top.tables == ()
+    inside = read_level(source, ("roads",))
+    assert [table.name for table in inside.tables] == ["main"]
+    detail = inside.details["main"]
+    assert detail.geometry == "geom"
+    assert detail.crs == "OGC:CRS84"
+
+
+def test_a_level_read_survives_a_catalog_that_refuses_nested_listing(tmp_path: Path):
+    from iceberg_toolkit.qgis_io.catalog_source import read_level
+
+    root = tmp_path / "catalog"
+    write(root, localcat.config_path(), localcat.config_doc())
+    write(root, localcat.tables_path(("ns",)), localcat.tables_doc(("ns",), ("t",)))
+    # No namespaces document at all: plenty of catalogs reject that call
+    # while still holding tables, and the tables are the point.
+    source = catalog_source.source_for(connection_for(root))
+    level = read_level(source, ("ns",))
+    assert level.namespaces == ()
+    assert [table.name for table in level.tables] == ["t"]
+
+
+def test_a_table_that_will_not_load_is_still_listed(tmp_path: Path):
+    from iceberg_toolkit.qgis_io.catalog_source import read_level
+
+    root = tmp_path / "catalog"
+    write(root, localcat.config_path(), localcat.config_doc())
+    write(root, localcat.tables_path(("ns",)), localcat.tables_doc(("ns",), ("broken",)))
+    write(root, localcat.table_path(("ns",), "broken"), localcat.table_doc("/nowhere.json"))
+    level = read_level(catalog_source.source_for(connection_for(root)), ("ns",))
+    # Listed, just without the numbers - a table you cannot read is still
+    # worth seeing, so you know it is there.
+    assert [table.name for table in level.tables] == ["broken"]
+    assert "broken" not in level.details

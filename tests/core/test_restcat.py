@@ -67,14 +67,3 @@ def test_a_load_table_answer_yields_metadata_and_location():
     assert location == "s3://b/m.json"
     with pytest.raises(restcat.RestCatalogError, match="metadata"):
         restcat.loaded_metadata({"metadata-location": "x"})
-
-
-def test_catalog_entries_round_trip_and_heal():
-    entries = (
-        restcat.CatalogEntry("prod", "https://x/iceberg", warehouse="wh", token="t"),
-        restcat.CatalogEntry("https://y", "https://y"),
-    )
-    assert restcat.entries_from_text(restcat.entries_to_text(entries)) == entries
-    assert restcat.entries_from_text("") == ()
-    assert restcat.entries_from_text("not json") == ()
-    assert restcat.entries_from_text('[{"name": "no uri"}]') == ()

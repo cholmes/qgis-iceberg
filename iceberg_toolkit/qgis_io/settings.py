@@ -134,6 +134,32 @@ def remove_connection(name: str, group: str = CONNECTIONS_GROUP) -> None:
     QgsSettings().remove(f"{group}/{name}")
 
 
+# -- what v0.2 wrote, read once and then cleared -------------------------
+
+
+def legacy_catalogs_text(root: str = ROOT) -> str:
+    """The old saved-catalogs JSON, or empty when there was none."""
+    from qgis.core import QgsSettings
+
+    return str(QgsSettings().value(f"{root}/catalogs", "") or "")
+
+
+def legacy_preset_tabs_text(root: str = ROOT) -> str:
+    """The old preset-tabs JSON, or empty when there was none."""
+    from qgis.core import QgsSettings
+
+    return str(QgsSettings().value(f"{root}/preset_tabs", "") or "")
+
+
+def clear_legacy_keys(root: str = ROOT) -> None:
+    """Forget the old keys, so the migration runs once per profile."""
+    from qgis.core import QgsSettings
+
+    settings = QgsSettings()
+    settings.remove(f"{root}/catalogs")
+    settings.remove(f"{root}/preset_tabs")
+
+
 def layer_property(layer: Any, key: str, prefix: str = PROPERTY_PREFIX) -> str:
     """Read this plugin's custom property ``key`` from ``layer``."""
     return str(layer.customProperty(prefix + key, "") or "")

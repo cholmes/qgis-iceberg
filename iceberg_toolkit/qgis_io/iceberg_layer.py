@@ -54,10 +54,12 @@ class SavedLayer:
 
 
 def scratch_folder() -> Path:
-    """The folder scratch GeoPackages live in, created on first use."""
-    from qgis.core import QgsApplication
+    """The folder working copies live in, created on first use.
 
-    folder = Path(QgsApplication.qgisSettingsDirPath()) / "iceberg_toolkit" / "scratch"
+    The user may move it: these are ordinary GeoPackages, and worth
+    reaching from other tools.
+    """
+    folder = Path(settings_mod.working_copy_dir())
     folder.mkdir(parents=True, exist_ok=True)
     return folder
 

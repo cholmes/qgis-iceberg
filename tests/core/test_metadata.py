@@ -224,3 +224,20 @@ def test_nonsense_delete_counters_do_not_crash_the_count():
 
 def test_deletes_can_never_push_the_count_below_zero():
     assert _snapshot(**{"total-records": "10", "total-position-deletes": "99"}).live_records == 0
+
+
+def test_a_negative_current_snapshot_id_means_an_empty_table():
+    # Writers in the wild use -1 for "no current snapshot" where the spec
+    # just leaves the key out. Both describe an empty table.
+    document = {
+        "format-version": 3,
+        "table-uuid": "u",
+        "location": "s3://b/t",
+        "current-snapshot-id": -1,
+        "schemas": [{"schema-id": 0, "type": "struct", "fields": []}],
+        "current-schema-id": 0,
+        "snapshots": [],
+    }
+    table = metadata.parse(document)
+    assert table.current_snapshot is None
+    assert table.row_count == 0

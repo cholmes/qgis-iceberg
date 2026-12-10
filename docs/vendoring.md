@@ -63,16 +63,24 @@ vendored one, don't collide inside the same QGIS profile:
   checked by your copy under your own prefix, will not be recognised and
   will not restore when the project reopens.
 
+- `qgis_io.settings.connections(...)` / `save_connection(...)` /
+  `remove_connection(...)`, which take a `group`: pass your own
+  `QgsSettings` group, distinct from the toolkit's own default,
+  `qgis_io.settings.CONNECTIONS_GROUP` (`"connections/iceberg/items"`), so
+  your saved connections don't appear as Iceberg Toolkit's, or vice versa,
+  if both are installed in the same profile. Note that this default sits
+  where QGIS keeps its own providers' connections rather than under the
+  plugin's settings root, which is deliberate - a user looking for their
+  catalogs finds them beside their PostGIS ones.
+- `qgis_io.settings.local_catalog_dir(...)` /
+  `working_copy_dir(...)` and their setters, which take a `root`: a
+  vendored copy should keep its own folders, or two plugins will write
+  working copies and catalog entries over each other.
+
 `iceberg_toolkit/api.py` forwards none of these keys: it is this plugin's
 own entry point, always using the defaults, and it is not part of the
 vendored surface (the section above leaves it out of the copy). Call the
 `qgis_io` functions directly from your own plugin, with your own keys.
-- `qgis_io.settings.connections(...)` / `save_connection(...)` /
-  `remove_connection(...)`, which take a `root`: pass your own
-  `QgsSettings` group, distinct from the toolkit's own default,
-  `qgis_io.settings.SETTINGS_ROOT` (`"iceberg_toolkit/connections"`), so
-  your saved connections don't appear as Iceberg Toolkit's, or vice versa,
-  if both are installed in the same profile.
 
 ## Translations
 

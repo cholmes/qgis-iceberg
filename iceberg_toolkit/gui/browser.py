@@ -1,15 +1,24 @@
-"""The "Iceberg Catalogs" entry in the Browser panel.
+"""The "Iceberg" entry in the Browser panel.
 
-First-class Iceberg REST catalogs (Polaris, Lakekeeper, R2 Data
-Catalog, S3 Tables, ...): save a connection, expand its namespaces,
-and load any table with a double click. QGIS builds Browser children
-in a worker thread, so the REST calls in createChildren never block
-the GUI.
+One tree over every catalog the user has: their own, on disk, and
+whichever remote ones they have connected to - an Iceberg REST service
+(Polaris, Lakekeeper, R2 Data Catalog, S3 Tables, ...) or a published
+tree of files. The actions follow QGIS's database providers, because a
+catalog is the same kind of thing as a database connection: new, edit,
+duplicate, remove, refresh.
+
+What a table does when you add it is the one place this differs from
+PostGIS. There is no live view: adding copies rows into a GeoPackage on
+disk - the working copy - which is what you then see and edit. The
+wording here says so, and :mod:`..core.scope` says how much was copied.
+
+QGIS builds Browser children in a worker thread, so the reads in
+createChildren never block the GUI.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -25,11 +34,11 @@ from qgis.core import (
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction
 
-from ..core import restcat, scope
+from ..core import connections as conn
+from ..core import localcat, restcat, scope
 from ..core.errors import IcebergToolkitError
 from ..core.i18n import _
-from ..qgis_io import duckdb_env, iceberg_layer, rest_client, tasks
-from ..qgis_io import settings as settings_mod
+from ..qgis_io import catalog_source, duckdb_env, iceberg_layer, localcat_store, registry, tasks
 from ..qgis_io.canvas import canvas_bbox
 from ..qgis_io.runner import Runner
 
@@ -45,6 +54,25 @@ _PROBE_LIMIT = 100
 
 
 @dataclass(frozen=True)
+class Opened:
+    """A catalog being browsed: its record, its walker, and the view.
+
+    These three always travel together - every item needs the walker to
+    read, the record to know what may be done, and the flag to decide
+    what to list - so they move as one.
+    """
+
+    connection: conn.Connection
+    source: catalog_source.CatalogSource
+    show_hidden: bool = False
+
+    @property
+    def root(self) -> Path:
+        """The folder of a catalog we own, for the writer."""
+        return Path(self.connection.uri)
+
+
+@dataclass(frozen=True)
 class Hint:
     """What a table's schema says about it, for its icon and tooltip.
 
@@ -54,55 +82,67 @@ class Hint:
 
     spatial: bool | None = None
     tooltip: str = ""
+    rows: int | None = None
 
 
-def probe(client: rest_client.RestCatalog, table: restcat.TableName) -> Hint:
+def probe(source: catalog_source.CatalogSource, table: restcat.TableName) -> Hint:
     """Read ``table``'s schema far enough to say whether it is geospatial.
 
     An unreadable table is still worth listing, just without the hint.
     """
     try:
-        parsed = client.load(table)
+        parsed = source.load(table)
     except IcebergToolkitError:
         return Hint()
+    rows = parsed.row_count
     geometry = parsed.geometry_columns
     if not geometry:
         return Hint(
             spatial=False,
+            rows=rows,
             tooltip=_("Attribute table: no geometry column ({count} columns)").format(
                 count=len(parsed.columns)
             ),
         )
     names = ", ".join(f"{column.name} ({column.crs})" for column in geometry)
-    return Hint(spatial=True, tooltip=_("Geometry: {columns}").format(columns=names))
+    detail = _("Geometry: {columns}").format(columns=names)
+    if rows is not None:
+        detail += "\n" + _("{rows} rows").format(rows=f"{rows:,}")
+    return Hint(spatial=True, rows=rows, tooltip=detail)
 
 
-def _saved() -> tuple[restcat.CatalogEntry, ...]:
-    return restcat.entries_from_text(settings_mod.catalogs_text())
-
-
-def _save(entries: tuple[restcat.CatalogEntry, ...]) -> None:
-    settings_mod.set_catalogs_text(restcat.entries_to_text(entries))
-
-
-def ask_catalog(
-    parent: QWidget | None, entry: restcat.CatalogEntry | None = None
-) -> restcat.CatalogEntry | None:
-    """A small dialog collecting one catalog connection, or None."""
-    from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLineEdit
+def ask_connection(
+    parent: QWidget | None, connection: conn.Connection | None = None
+) -> conn.Connection | None:
+    """A dialog collecting one catalog connection, or None if cancelled."""
+    from qgis.PyQt.QtWidgets import (
+        QComboBox,
+        QDialog,
+        QDialogButtonBox,
+        QFormLayout,
+        QLineEdit,
+    )
 
     box = QDialog(parent)
     box.setWindowTitle(_("Iceberg Catalog Connection"))
     form = QFormLayout(box)
-    name_edit = QLineEdit(entry.name if entry else "")
-    uri_edit = QLineEdit(entry.uri if entry else "")
+    kind_box = QComboBox()
+    # A service to ask, or a published tree of files. Both are catalogs;
+    # only the way in differs.
+    kind_box.addItem(_("Iceberg REST service"), conn.KIND_REST)
+    kind_box.addItem(_("Published files (static or STAC)"), conn.KIND_STATIC)
+    if connection is not None and connection.is_static:
+        kind_box.setCurrentIndex(1)
+    name_edit = QLineEdit(connection.name if connection else "")
+    uri_edit = QLineEdit(connection.uri if connection else "")
     uri_edit.setMinimumWidth(420)
     uri_edit.setPlaceholderText(_("https://catalog.example.com/iceberg"))
-    warehouse_edit = QLineEdit(entry.warehouse if entry else "")
-    token_edit = QLineEdit(entry.token if entry else "")
+    warehouse_edit = QLineEdit(connection.warehouse if connection else "")
+    token_edit = QLineEdit(connection.token if connection else "")
     token_edit.setEchoMode(QLineEdit.EchoMode.Password)
+    form.addRow(_("Catalog type"), kind_box)
     form.addRow(_("Name"), name_edit)
-    form.addRow(_("Catalog URI"), uri_edit)
+    form.addRow(_("Catalog URI or folder"), uri_edit)
     form.addRow(_("Warehouse (optional)"), warehouse_edit)
     form.addRow(_("Bearer token (optional)"), token_edit)
     buttons = QDialogButtonBox(
@@ -114,29 +154,35 @@ def ask_catalog(
     if box.exec() != QDialog.DialogCode.Accepted or not uri_edit.text().strip():
         return None
     uri = uri_edit.text().strip()
-    return restcat.CatalogEntry(
-        name=name_edit.text().strip() or uri,
+    wanted = name_edit.text().strip() or uri
+    # A name is an identity here, as it is for every QGIS provider, so a
+    # new connection may not take one that is already in use.
+    name = wanted if connection and wanted == connection.name else registry.unique_name(wanted)
+    return conn.Connection(
+        name=name,
+        kind=str(kind_box.currentData()),
         uri=uri,
         warehouse=warehouse_edit.text().strip(),
         token=token_edit.text().strip(),
+        hidden=connection.hidden if connection else (),
     )
 
 
 class TableItem(QgsDataItem):
-    """One table: double click or "Add Layer to Project" loads it."""
+    """One table. Adding it copies rows into a working copy on disk."""
 
     def __init__(
         self,
         parent: QgsDataItem | None,
-        client: rest_client.RestCatalog,
+        opened: Opened,
         table: restcat.TableName,
         path: str,
         hint: Hint = Hint(),
     ) -> None:
         super().__init__(Qgis.BrowserItemType.Custom, parent, table.name, path, PROVIDER_KEY)
-        self._client = client
+        self._opened = opened
         self._table = table
-        # A table with no geometry loads as an attribute table, so it wears
+        # A table with no geometry becomes an attribute table, so it wears
         # QGIS's own attribute-table icon instead of the Iceberg one.
         if hint.spatial is False:
             self.setIcon(QgsApplication.getThemeIcon("/mIconTableLayer.svg"))
@@ -147,21 +193,63 @@ class TableItem(QgsDataItem):
         self.setState(Qgis.BrowserItemState.Populated)
 
     def handleDoubleClick(self) -> bool:
-        """Load this table as a layer, in the background."""
-        self._load()
+        """Copy this table into the project, in the background."""
+        self._add(at_view=False)
         return True
 
     def actions(self, parent: QWidget | None) -> list[QAction]:
-        """Return "Add Layer to Project"."""
-        add = QAction(_("Add Layer to Project"), parent)
-        add.triggered.connect(self._load)
-        return [add]
+        """What can be done with one table."""
+        found: list[QAction] = []
+        add = QAction(_("Add to QGIS Project"), parent)
+        add.setToolTip(_("Copy this table into a GeoPackage you can edit"))
+        add.triggered.connect(lambda: self._add(at_view=False))
+        found.append(add)
+        at_view = QAction(_("Add to Project at Current Map View"), parent)
+        at_view.setToolTip(_("Copy only what the map view holds"))
+        at_view.triggered.connect(lambda: self._add(at_view=True))
+        found.append(at_view)
+        hide = QAction(_("Hide Table"), parent)
+        hide.triggered.connect(self._hide)
+        found.append(hide)
+        if self._opened.connection.writable:
+            drop = QAction(_("Remove Table from Catalog"), parent)
+            drop.setToolTip(_("Forget where this table is. Its data is left alone."))
+            drop.triggered.connect(self._unregister)
+            found.append(drop)
+        return found
 
-    def _load(self) -> None:
-        """Load the table: whole when it fits, else what the map view holds.
+    def _refresh_connection(self) -> None:
+        parent = self.parent()
+        while parent is not None and not isinstance(parent, CatalogItem):
+            parent = parent.parent()
+        (parent or self).refresh()
 
-        The whole-table row count is arithmetic over the snapshot summary,
-        so this costs nothing to decide; only the loading itself reads data.
+    def _hide(self) -> None:
+        table_id = conn.identifier(self._table.namespace, self._table.name)
+        registry.save(conn.hide(self._opened.connection, table_id))
+        self._refresh_connection()
+
+    def _unregister(self) -> None:
+        from qgis.PyQt.QtWidgets import QMessageBox
+
+        answer = QMessageBox.question(
+            None,
+            _("Remove Table from Catalog"),
+            _(
+                "Remove <b>{name}</b> from {catalog}?<br><br>This forgets where "
+                "the table is. The table itself is not touched."
+            ).format(name=self._table.name, catalog=self._opened.connection.name),
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        localcat_store.unregister(self._opened.root, self._table)
+        self._refresh_connection()
+
+    def _add(self, *, at_view: bool) -> None:
+        """Copy the table into the project as a working copy.
+
+        The whole-table row count is arithmetic over the snapshot
+        summary, so deciding costs nothing; only the copying reads data.
         """
         from qgis.utils import iface
 
@@ -175,49 +263,39 @@ class TableItem(QgsDataItem):
             )
             return
         runner = Runner(backend)
-        client, table = self._client, self._table
+        source, table = self._opened.source, self._table
         title = table.name
-        view = canvas_bbox(iface)
+        view = canvas_bbox(iface) if at_view else None
         chosen: dict[str, scope.Plan] = {}
 
         def work() -> iceberg_layer.Materialized:
-            parsed = client.load(table)
-            # The view is never counted here - that costs a full read - so a
-            # table too big to take whole is loaded at the view with the
-            # limit as a net, and the outcome message says if the net bit.
-            plan = scope.choose(
-                parsed.row_count, has_view=view is not None, limit=scope.DEFAULT_LIMIT
-            )
+            parsed = source.load(table)
+            # No limit unless the user asked for one: the whole table is
+            # the honest default, and its size was stated before this ran.
+            plan = scope.Plan(total_rows=parsed.row_count, use_view=view is not None)
             chosen["plan"] = plan
-            spec = iceberg_layer.build_spec(
-                parsed,
-                snapshot_id=None,
-                bbox=view if plan.use_view else None,
-                limit=plan.effective_limit,
-            )
+            spec = iceberg_layer.build_spec(parsed, snapshot_id=None, bbox=view, limit=None)
             return iceberg_layer.materialize(runner, spec, title, iceberg_layer.srs_of(parsed))
 
         def done(task: Any) -> None:
             if task.error is not None:
                 iface.messageBar().pushMessage(
                     _("Iceberg Toolkit"),
-                    _("Could not load {name}: {error}").format(name=title, error=task.error),
+                    _("Could not add {name}: {error}").format(name=title, error=task.error),
                     level=Qgis.MessageLevel.Warning,
                 )
                 return
             layer = iceberg_layer.load(iface, task.result)
-            plan = chosen.get("plan", scope.Plan(limit=scope.DEFAULT_LIMIT))
-            count = layer.featureCount()
-            truncated = plan.truncates or count >= scope.DEFAULT_LIMIT
+            plan = chosen.get("plan", scope.Plan())
             iface.messageBar().pushMessage(
                 _("Iceberg Toolkit"),
                 _("{name}: {outcome}").format(
-                    name=layer.name(), outcome=scope.outcome(plan, count)
+                    name=layer.name(), outcome=scope.outcome(plan, layer.featureCount())
                 ),
-                level=Qgis.MessageLevel.Warning if truncated else Qgis.MessageLevel.Success,
+                level=Qgis.MessageLevel.Success,
             )
 
-        task = tasks.make_task(_("Iceberg: load table"), work)
+        task = tasks.make_task(_("Iceberg: copy table"), work)
         task.on_cancel = runner.cancel
         tasks.submit(task, done)
 
@@ -228,125 +306,258 @@ class NamespaceItem(QgsDataCollectionItem):
     def __init__(
         self,
         parent: QgsDataItem | None,
-        client: rest_client.RestCatalog,
+        opened: Opened,
         namespace: tuple[str, ...],
         path: str,
     ) -> None:
         super().__init__(parent, namespace[-1], path, PROVIDER_KEY)
-        self._client = client
+        self._opened = opened
         self._namespace = namespace
+        self.setIcon(QgsApplication.getThemeIcon("/mIconDbSchema.svg"))
 
     def createChildren(self) -> list[QgsDataItem]:
         """Return child namespaces, then this namespace's tables."""
         children: list[QgsDataItem] = []
         try:
-            nested = self._client.namespaces(self._namespace)
+            nested = self._opened.source.namespaces(self._namespace)
         except IcebergToolkitError:
             # Some catalogs reject nested listing outright; their tables
             # still matter.
             nested = ()
         children.extend(
-            NamespaceItem(None, self._client, child, f"{self.path()}/{child[-1]}")
+            NamespaceItem(None, self._opened, child, f"{self.path()}/{child[-1]}")
             for child in nested
         )
         try:
-            found = self._client.tables(self._namespace)
+            found = self._opened.source.tables(self._namespace)
         except IcebergToolkitError as error:
             children.append(QgsErrorItem(None, str(error), f"{self.path()}/error"))
             return children
-        probing = len(found) <= _PROBE_LIMIT
-        for table in found:
-            hint = probe(self._client, table) if probing else Hint()
+        shown = [table for table in found if self._shows(table)]
+        probing = len(shown) <= _PROBE_LIMIT
+        for table in shown:
+            hint = probe(self._opened.source, table) if probing else Hint()
             children.append(
-                TableItem(None, self._client, table, f"{self.path()}/{table.name}", hint)
+                TableItem(None, self._opened, table, f"{self.path()}/{table.name}", hint)
             )
         return children
 
+    def _shows(self, table: restcat.TableName) -> bool:
+        if self._opened.show_hidden:
+            return True
+        return not self._opened.connection.hides(conn.identifier(table.namespace, table.name))
+
+    def actions(self, parent: QWidget | None) -> list[QAction]:
+        """What can be done with one namespace of a catalog we own."""
+        found: list[QAction] = []
+        if self._opened.connection.writable:
+            drop = QAction(_("Remove Group"), parent)
+            drop.setToolTip(_("Forget this group and the tables listed in it"))
+            drop.triggered.connect(self._remove)
+            found.append(drop)
+        refresh = QAction(_("Refresh"), parent)
+        refresh.triggered.connect(self.refresh)
+        found.append(refresh)
+        return found
+
+    def _remove(self) -> None:
+        from qgis.PyQt.QtWidgets import QMessageBox
+
+        answer = QMessageBox.question(
+            None,
+            _("Remove Group"),
+            _(
+                "Remove the group <b>{name}</b> and the {count} table(s) listed "
+                "in it?<br><br>The tables themselves are not touched."
+            ).format(
+                name=self._namespace[-1],
+                count=len(localcat_store.table_names(self._opened.root, self._namespace)),
+            ),
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        localcat_store.remove_namespace(self._opened.root, self._namespace)
+        parent = self.parent()
+        (parent or self).refresh()
+
 
 class CatalogItem(QgsDataCollectionItem):
-    """One saved catalog connection."""
+    """One catalog: the user's own, or one they have connected to."""
 
-    def __init__(self, parent: QgsDataItem | None, entry: restcat.CatalogEntry) -> None:
-        super().__init__(parent, entry.name, f"{_ROOT_PATH}{entry.name}", PROVIDER_KEY)
-        self._entry = entry
-        self.setIcon(QIcon(str(_ICON)))
+    def __init__(self, parent: QgsDataItem | None, connection: conn.Connection) -> None:
+        super().__init__(parent, connection.name, f"{_ROOT_PATH}{connection.name}", PROVIDER_KEY)
+        self._connection = connection
+        self._show_hidden = False
+        # A catalog the user owns is a different thing from one they are
+        # visiting, and the icon says which before any menu is opened.
+        if connection.writable:
+            self.setIcon(QgsApplication.getThemeIcon("/mIconFolderParams.svg"))
+        elif connection.is_static:
+            self.setIcon(QIcon(str(_ICON)))
+        else:
+            self.setIcon(QgsApplication.getThemeIcon("/mIconConnect.svg"))
+        if connection.hidden:
+            self.setToolTip(_("{count} table(s) hidden").format(count=len(connection.hidden)))
 
     def createChildren(self) -> list[QgsDataItem]:
         """Return the catalog's top-level namespaces."""
-        client = rest_client.RestCatalog(self._entry)
+        if self._connection.writable:
+            # A folder the user has never put anything in is an empty
+            # catalog, not a broken one.
+            try:
+                registry.ensure_local_catalog()
+            except IcebergToolkitError as error:
+                return [QgsErrorItem(None, str(error), f"{self.path()}/error")]
+        opened = Opened(
+            self._connection, catalog_source.source_for(self._connection), self._show_hidden
+        )
         try:
-            found = client.namespaces()
+            found = opened.source.namespaces()
         except IcebergToolkitError as error:
             return [QgsErrorItem(None, str(error), f"{self.path()}/error")]
         return [
-            NamespaceItem(None, client, namespace, f"{self.path()}/{namespace[-1]}")
+            NamespaceItem(None, opened, namespace, f"{self.path()}/{namespace[-1]}")
             for namespace in found
         ]
 
     def actions(self, parent: QWidget | None) -> list[QAction]:
-        """Return "Edit Connection…", "Remove Connection", and "Refresh"."""
-        edit = QAction(_("Edit Connection…"), parent)
-        edit.triggered.connect(self._edit)
-        remove = QAction(_("Remove Connection"), parent)
-        remove.triggered.connect(self._remove)
+        """What can be done with one catalog."""
+        found: list[QAction] = []
         refresh = QAction(_("Refresh"), parent)
         refresh.triggered.connect(self.refresh)
-        return [edit, remove, refresh]
+        found.append(refresh)
+        if self._connection.writable:
+            group = QAction(_("New Group…"), parent)
+            group.triggered.connect(self._new_group)
+            found.append(group)
+        else:
+            edit = QAction(_("Edit Connection…"), parent)
+            edit.triggered.connect(self._edit)
+            found.append(edit)
+            duplicate = QAction(_("Duplicate Connection"), parent)
+            duplicate.triggered.connect(self._duplicate)
+            found.append(duplicate)
+            remove = QAction(_("Remove Connection…"), parent)
+            remove.triggered.connect(self._remove)
+            found.append(remove)
+        if self._connection.hidden:
+            show = QAction(_("Show Hidden Tables"), parent)
+            show.setCheckable(True)
+            show.setChecked(self._show_hidden)
+            show.toggled.connect(self._set_show_hidden)
+            found.append(show)
+            forget = QAction(_("Unhide All Tables"), parent)
+            forget.triggered.connect(self._unhide_all)
+            found.append(forget)
+        return found
+
+    def _set_show_hidden(self, shown: bool) -> None:  # noqa: FBT001 - a Qt slot
+        self._show_hidden = shown
+        self.refresh()
+
+    def _unhide_all(self) -> None:
+        registry.save(replace(self._connection, hidden=()))
+        parent = self.parent()
+        (parent or self).refresh()
+
+    def _new_group(self) -> None:
+        from qgis.PyQt.QtWidgets import QInputDialog
+
+        name, chose = QInputDialog.getText(None, _("New Group"), _("Group name"))
+        if not chose or not name.strip():
+            return
+        localcat_store.add_namespace(Path(self._connection.uri), (localcat.safe_segment(name),))
+        self.refresh()
 
     def _edit(self) -> None:
-        changed = ask_catalog(None, self._entry)
+        changed = ask_connection(None, self._connection)
         if changed is None:
             return
-        _save(tuple(changed if saved.name == self._entry.name else saved for saved in _saved()))
-        self._entry = changed
-        root = self.parent()
-        if root is not None:
-            root.refresh()
+        if changed.name != self._connection.name:
+            registry.remove(self._connection.name)
+        registry.save(changed)
+        self._connection = changed
+        parent = self.parent()
+        (parent or self).refresh()
+
+    def _duplicate(self) -> None:
+        copy = replace(
+            self._connection,
+            name=registry.unique_name(self._connection.name),
+            owned=False,
+            hidden=(),
+        )
+        registry.save(copy)
+        parent = self.parent()
+        (parent or self).refresh()
 
     def _remove(self) -> None:
-        _save(tuple(saved for saved in _saved() if saved.name != self._entry.name))
-        root = self.parent()
-        if root is not None:
-            root.refresh()
+        from qgis.PyQt.QtWidgets import QMessageBox
+
+        answer = QMessageBox.question(
+            None,
+            _("Remove Connection"),
+            _("Remove the connection <b>{name}</b>?").format(name=self._connection.name),
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        registry.remove(self._connection.name)
+        parent = self.parent()
+        (parent or self).refresh()
 
 
 class IcebergRootItem(QgsDataCollectionItem):
-    """The "Iceberg Catalogs" root: one child per saved connection."""
+    """The "Iceberg" root: one child per catalog."""
 
     def __init__(self, parent: QgsDataItem | None = None) -> None:
-        super().__init__(parent, _("Iceberg Catalogs"), _ROOT_PATH, PROVIDER_KEY)
+        super().__init__(parent, _("Iceberg"), _ROOT_PATH, PROVIDER_KEY)
         self.setIcon(QIcon(str(_ICON)))
 
     def createChildren(self) -> list[QgsDataItem]:
-        """Return one item per saved connection, read from settings each time."""
-        return [CatalogItem(None, entry) for entry in _saved()]
+        """Return one item per catalog, read from settings each time."""
+        return [CatalogItem(None, connection) for connection in registry.all_connections()]
 
     def actions(self, parent: QWidget | None) -> list[QAction]:
-        """Return "New Catalog Connection…" and "Refresh"."""
+        """The connection management QGIS users expect at a provider root."""
         new = QAction(_("New Catalog Connection…"), parent)
         new.triggered.connect(self._new)
         refresh = QAction(_("Refresh"), parent)
         refresh.triggered.connect(self.refresh)
-        return [new, refresh]
+        save = QAction(_("Save Connections…"), parent)
+        save.triggered.connect(self._save_connections)
+        load = QAction(_("Load Connections…"), parent)
+        load.triggered.connect(self._load_connections)
+        return [new, refresh, save, load]
 
     def _new(self) -> None:
-        entry = ask_catalog(None)
-        if entry is None:
+        connection = ask_connection(None)
+        if connection is None:
             return
-        _save((*_saved(), entry))
+        registry.save(connection)
         self.refresh()
+
+    def _save_connections(self) -> None:
+        from .manage_connections import save_connections
+
+        save_connections(None)
+
+    def _load_connections(self) -> None:
+        from .manage_connections import load_connections
+
+        if load_connections(None):
+            self.refresh()
 
 
 class IcebergDataItemProvider(QgsDataItemProvider):
-    """Adds the "Iceberg Catalogs" entry to the Browser panel."""
+    """Adds the "Iceberg" entry to the Browser panel."""
 
     def name(self) -> str:
         """Return the provider's name, shown nowhere but QGIS's own logs."""
         return "Iceberg Toolkit"  # i18n: skip - shown only in QGIS logs
 
     def capabilities(self) -> QgsDataProvider.DataCapability:
-        """Return that this provider offers a network root item."""
-        return QgsDataProvider.DataCapability.Net
+        """Return that this provider offers network and database roots."""
+        return QgsDataProvider.DataCapability.Net | QgsDataProvider.DataCapability.Database
 
     def createDataItem(
         self, path: str | None, parent_item: QgsDataItem | None

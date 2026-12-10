@@ -16,12 +16,14 @@ its child links standing in for namespaces.
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urljoin
 
 from ..core import catalog, localcat, metadata, restcat
 from ..core import connections as conn
+from ..core.errors import IcebergToolkitError
 from . import network
 
 
@@ -275,3 +277,60 @@ def source_for(connection: conn.Connection) -> CatalogSource:
     if connection.is_static:
         return StaticSource(connection)
     return RestSource(connection)
+
+
+@dataclass(frozen=True)
+class Detail:
+    """What the list shows about one table, all of it free to learn."""
+
+    rows: int | None
+    geometry: str
+    crs: str
+
+
+@dataclass(frozen=True)
+class Level:
+    """One level of a catalog: what is under it, and what is in it."""
+
+    namespaces: tuple[tuple[str, ...], ...] = ()
+    tables: tuple[restcat.TableName, ...] = ()
+    details: dict[str, Detail] = field(default_factory=dict)
+
+
+def read_level(source: CatalogSource, namespace: tuple[str, ...]) -> Level:
+    """Read one level of a catalog: its child namespaces and its tables.
+
+    Row counts and geometry come along, because both are arithmetic over
+    metadata the walk has to fetch anyway - no scan, so no reason to
+    make the user select a row before seeing the numbers that decide
+    whether they want it.
+
+    A namespace listing that refuses is not fatal: plenty of catalogs
+    reject nested listing while still holding tables.
+    """
+    try:
+        namespaces = source.namespaces(namespace)
+    except IcebergToolkitError:
+        namespaces = ()
+    if namespace:
+        # A nested listing sometimes echoes its own parent back.
+        namespaces = tuple(found for found in namespaces if len(found) > len(namespace))
+        try:
+            tables = source.tables(namespace)
+        except IcebergToolkitError:
+            tables = ()
+    else:
+        tables = ()
+    details: dict[str, Detail] = {}
+    for table in tables:
+        try:
+            parsed = source.load(table)
+        except IcebergToolkitError:
+            continue
+        geometry = parsed.geometry_columns
+        details[table.name] = Detail(
+            rows=parsed.row_count,
+            geometry=geometry[0].name if geometry else "",
+            crs=(geometry[0].crs or "") if geometry else "",
+        )
+    return Level(namespaces=namespaces, tables=tables, details=details)

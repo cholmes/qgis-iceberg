@@ -135,3 +135,43 @@ class ExportDialog:
                 "add it back with its metadata.json to check."
             ).format(path=made.output_dir, rows=rows)
         )
+        self._offer_to_register(made)
+
+    def _offer_to_register(self, made: Any) -> None:
+        """Ask whether the new table should go into My Catalog.
+
+        A table nobody can find is only half exported, and the user's own
+        catalog is exactly the list of tables they care about. Offered
+        rather than assumed, because an export is sometimes a one-off
+        handoff to somebody else.
+        """
+        from qgis.PyQt.QtWidgets import QMessageBox
+
+        from ..core.errors import IcebergToolkitError
+        from ..qgis_io import localcat_store, registry
+
+        location = made.table.source_url or ""
+        if not location:
+            return
+        name = Path(made.output_dir).name
+        answer = QMessageBox.question(
+            self.dialog,
+            _("Add to My Catalog"),
+            _(
+                "Record <b>{name}</b> in My Catalog, so it is listed in the "
+                "Browser and in Add Iceberg Data?"
+            ).format(name=name),
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            localcat_store.register(
+                registry.ensure_local_catalog(),
+                ("exports",),
+                name,
+                location,
+                # Ours: we just wrote it, so a later commit may land here.
+                reference=False,
+            )
+        except IcebergToolkitError as error:
+            self._say(_("Could not add it to My Catalog: {error}").format(error=error))

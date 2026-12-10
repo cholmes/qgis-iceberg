@@ -33,43 +33,73 @@ cd qgis-iceberg
 python scripts/dev_install.py   # symlinks the plugin into your QGIS profile(s)
 ```
 
-Restart QGIS, enable **Iceberg Toolkit** in the Plugin Manager, then hit the
-toolbar button (or *Plugins ▸ Iceberg Toolkit ▸ Add Iceberg Table…*). Paste a
-raw Iceberg `metadata.json` URL or a STAC collection with iceberg assets, or
-switch to the *Saved tables* tab for ready-to-load public tables — the
+Restart QGIS and enable **Iceberg Toolkit** in the Plugin Manager. Iceberg then
+appears in two places that show the same thing: an **Iceberg** entry in the
+Browser panel, and an **Iceberg** tab in the Data Source Manager (also reachable
+from the toolbar button, or *Plugins ▸ Iceberg Toolkit ▸ Add Iceberg Data…*).
+
+### Catalogs, local and remote
+
+A catalog is a set of namespaces holding tables, and that is the only concept
+here. It may be a running service — Polaris, Lakekeeper, Cloudflare R2 Data
+Catalog, S3 Tables — or a published tree of JSON files, which needs no service
+at all. Right-click **Iceberg ▸ New Catalog Connection…** for either; the
+actions are the ones every QGIS database connection has, including *Save
+Connections…* and *Load Connections…* to hand a colleague a file instead of a
+URI. An export withholds bearer tokens unless you tick the box that says so.
+
+**My Catalog** is yours, and it is a real one: a folder of JSON files in your
+QGIS profile (movable in *Settings ▸ Options*). Tables you add by URL are
+recorded there, grouped however you like — groups are the catalog's namespaces —
+so they are listed next time in both the Browser and the Add Iceberg Data tab.
+Because it is a genuine static Iceberg catalog, other tools can read it and you
+can publish the folder as it stands.
+
+A table you record from somewhere else is a **pointer, not ownership**: that
+table's own catalog still holds the authoritative one. Hide tables you do not
+want to see (*Show Hidden Tables* brings them back), or remove them from the
+catalog, which forgets where a table is and leaves the table alone.
+
+Two public catalogs are there to start with: the
 [iceberg-testbed](https://data.source.coop/portolan-mirrors/iceberg-testbed/catalog.json)
-standalone tables, its NHDPlus HR hydrography group, and the
+and the
 [iceberg-go geo test fixtures](https://data.source.coop/c-loftus/iceberg-geo-test-fixtures/catalog.json).
-The saved tables are yours: edit groups and entries on the plugin's page in
-*Settings ▸ Options* (the gear button in the dialog takes you there).
 
-Picking a table reads its metadata and says what a load would get: its exact
-row count (arithmetic over the snapshot summary — no data is read), its CRS,
-and one sentence naming the outcome. A table that fits under the row limit
-loads whole, with no limit in the query at all. One that does not is your
-choice: scope it to the current map view (*Count rows in view* says whether
-that fits before you commit), or raise the limit. The testbed's largest table
-has 58 million rows.
+### Working copies
 
-A row limit on its own is a safety net, not a selection — `LIMIT` with no
-`ORDER BY` keeps whichever row groups the parallel scan finished first, which
-on a spatially sorted table means complete blocks scattered over the whole
-extent rather than a clipped region. The dialog says so rather than leaving you
-to discover it on the map.
+Adding a table does not open it. It copies rows into a GeoPackage on your disk —
+the working copy — which is what you then see and edit. The UI says so wherever
+it matters, because QGIS's *add layer* normally means a live view and this is
+not one. The folder is yours to choose in *Settings ▸ Options*: these are
+ordinary GeoPackages, usable in anything.
 
-Have a real Iceberg catalog (Polaris, Lakekeeper, Cloudflare R2 Data Catalog,
-S3 Tables, ...)? In the Browser panel, right-click **Iceberg Catalogs ▸ New
-Catalog Connection…**, point it at the REST endpoint (with an optional warehouse
-and bearer token), and browse namespaces and tables; a double click loads a
-table: whole if it fits under 500,000 rows, otherwise scoped to the current map
-view, and the message bar says which happened. Right-click a loaded layer for
-*Reload at Current Map View* to read it again where you are now. Tables with a
-geometry column wear the Iceberg icon, tables without one
-QGIS's attribute-table icon, so you can see what will land on the map. To try
-it without a service, the testbed's hydrography group ships a static REST
-catalog — paste
+Choosing a table reads its metadata and states what the copy will hold: the
+exact row count (arithmetic over the snapshot summary — no data is read), the
+CRS, and one sentence naming the outcome. The Browse list shows row counts for
+every table in a namespace, which no built-in QGIS provider does, because for a
+real database counting rows is expensive and for an Iceberg table it is free.
+
+By default you get the whole table, however large. Past a million rows the panel
+says what that means and pre-selects *Current map view*, with the whole table
+still one click away; *Count rows in view* says exactly how much that is before
+you commit to it. There is no row limit unless you ask for one.
+
+A row limit is a safety net, not a selection — `LIMIT` with no `ORDER BY` keeps
+whichever row groups the parallel scan finished first, which on a spatially
+sorted table means complete blocks scattered over the whole extent rather than a
+clipped region. The panel says so rather than leaving you to discover it on the
+map.
+
+Right-click a layer you added for *Refresh Working Copy at Current Map View* to
+copy it again where you are now. Tables with a geometry column wear the Iceberg
+icon, tables without one QGIS's attribute-table icon, so you can see what will
+land on the map.
+
+To try a catalog without running a service, the testbed's hydrography group
+ships a static REST catalog — paste
 `https://data.source.coop/portolan-mirrors/iceberg-testbed/hydrography/iceberg-rest`
-as the catalog URI and leave warehouse and token empty.
+as the catalog URI, choose *Published files*, and leave warehouse and token
+empty.
 
 ### DuckDB setup
 
@@ -90,10 +120,19 @@ The plugin finds and uses it; nothing is installed.
 
 ## How it works
 
-Opening a table materializes it (scoped by extent, columns, and row limit) into a
-local GeoPackage scratch copy via DuckDB's `iceberg_scan`, which QGIS renders with
-all its usual speed — and that same copy becomes the editing working copy later,
-[Kart](https://kartproject.org/)-style. Snapshot history, schema, and tags come
+Adding a table materializes it (scoped by extent, columns, and any row limit) into
+a local GeoPackage via DuckDB's `iceberg_scan`, which QGIS renders with all its
+usual speed — and that copy is the working copy you will commit back later,
+[Kart](https://kartproject.org/)-style.
+
+A catalog is read through one walk with two ways in: HTTP for a REST service,
+and plain file reads for a published tree. A static catalog is just the REST
+protocol's answers written at the paths those requests would use, so the same
+parsers serve both. One wrinkle: a filesystem cannot mirror those paths exactly,
+because `v1/namespaces` would have to be both the list of namespaces and the
+directory holding each one's record — object storage allows that only because
+its keys merely look like paths. Local documents therefore carry a `.json`
+suffix, and readers accept either name. Snapshot history, schema, and tags come
 straight from the table's own `metadata.json`; no catalog service is ever contacted.
 
 Design decisions and the platform findings behind them (why materialize, why a

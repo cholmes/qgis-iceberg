@@ -78,7 +78,7 @@ def test_a_table_with_no_stated_count_falls_back_to_the_limit():
         (
             scope.Plan(total_rows=1_943_065, limit=500_000),
             500_000,
-            "Added 500,000 of 1,943,065 rows",
+            "Copied 500,000 of 1,943,065 rows",
         ),
         (
             scope.Plan(total_rows=1_943_065, view_rows=26_187, use_view=True, limit=500_000),
@@ -126,3 +126,27 @@ def test_an_unstated_row_count_does_not_claim_to_fit():
     plan = scope.choose(None, has_view=True, limit=500_000)
     assert plan.fits is None
     assert plan.effective_limit == 500_000
+
+
+# -- when a whole-table copy is worth a warning first --------------------
+
+
+def test_a_big_table_is_worth_a_word_before_copying_it_whole():
+    assert scope.should_warn(scope.WARN_ROWS + 1)
+    assert not scope.should_warn(scope.WARN_ROWS)
+
+
+def test_the_map_view_never_warns():
+    # Scoping to the view is the answer the warning would have suggested.
+    assert not scope.should_warn(scope.WARN_ROWS * 100, use_view=True)
+
+
+def test_an_unknown_row_count_never_warns():
+    # Guessing would teach users to dismiss the warning unread.
+    assert not scope.should_warn(None)
+
+
+def test_the_warning_names_the_size_and_the_way_out():
+    text = scope.warning(5_000_000)
+    assert "5,000,000" in text
+    assert "map view" in text

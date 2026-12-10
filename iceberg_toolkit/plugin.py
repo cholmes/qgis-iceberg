@@ -23,6 +23,7 @@ class IcebergToolkitPlugin:
         self._export: Any = None
         self._browser_provider: Any = None
         self._settings_factory: Any = None
+        self._source_select: Any = None
         self._drop_handler: Any = None
 
     def initGui(self) -> None:
@@ -33,7 +34,7 @@ class IcebergToolkitPlugin:
         from qgis.PyQt.QtWidgets import QAction
 
         icon = QIcon(str(Path(__file__).parent / "icon.svg"))
-        self.action = QAction(icon, _("Add Iceberg Table…"), self.iface.mainWindow())
+        self.action = QAction(icon, _("Add Iceberg Data…"), self.iface.mainWindow())
         self.action.triggered.connect(self._open)
         self.iface.addPluginToMenu(_("Iceberg Toolkit"), self.action)
         self.iface.addToolBarIcon(self.action)
@@ -45,9 +46,11 @@ class IcebergToolkitPlugin:
         self.iface.addPluginToMenu(_("Iceberg Toolkit"), self.export_action)
         self.context_action = QAction(_("Save as Iceberg Table…"), self.iface.mainWindow())
         self.context_action.triggered.connect(self._open_export_for_current)
-        self.reload_action = QAction(_("Reload at Current Map View"), self.iface.mainWindow())
+        self.reload_action = QAction(
+            _("Refresh Working Copy at Current Map View"), self.iface.mainWindow()
+        )
         self.reload_action.setToolTip(
-            _("Read this Iceberg table again, keeping only what the map view holds")
+            _("Copy this table again, keeping only what the map view holds")
         )
         self.reload_action.triggered.connect(self._reload_current)
         self.iface.layerTreeView().contextMenuAboutToShow.connect(self._extend_context_menu)
@@ -57,6 +60,19 @@ class IcebergToolkitPlugin:
 
         self._browser_provider = IcebergDataItemProvider()
         QgsApplication.dataItemProviderRegistry().addProvider(self._browser_provider)
+        from contextlib import suppress
+
+        from qgis.gui import QgsGui
+
+        from .gui.source_select import IcebergSourceSelectProvider
+
+        # The Data Source Manager picks up a provider registered after it
+        # was built, so Iceberg appears as a tab beside PostgreSQL even
+        # though the plugin loads later. A failure here costs the tab and
+        # nothing else: the toolbar button hosts the same widget.
+        self._source_select = IcebergSourceSelectProvider()
+        with suppress(Exception):
+            QgsGui.sourceSelectProviderRegistry().addProvider(self._source_select)
         from .gui.settings_page import SettingsPageFactory
 
         self._settings_factory = SettingsPageFactory()
@@ -119,18 +135,18 @@ class IcebergToolkitPlugin:
 
     def _open(self) -> None:
         """Open the add-table dialog."""
-        from .gui.add_dialog import AddTableDialog
+        from .gui.add_dialog import AddDataDialog
 
         if self._dialog is None:
-            self._dialog = AddTableDialog(self.iface)
+            self._dialog = AddDataDialog(self.iface)
         self._dialog.show()
 
     def _open_with_url(self, url: str) -> None:
         """Open the add dialog prefilled with a dropped link."""
-        from .gui.add_dialog import AddTableDialog
+        from .gui.add_dialog import AddDataDialog
 
         if self._dialog is None:
-            self._dialog = AddTableDialog(self.iface)
+            self._dialog = AddDataDialog(self.iface)
         self._dialog.show_with_url(url)
 
     def _open_export(self) -> None:
@@ -207,7 +223,7 @@ class IcebergToolkitPlugin:
         layer_id = layer.id()
 
         def work() -> tuple[iceberg_layer.Materialized, scope.Plan]:
-            return iceberg_layer.reload_at(runner, saved, view, scope.DEFAULT_LIMIT)
+            return iceberg_layer.reload_at(runner, saved, view, None)
 
         def done(task: Any) -> None:
             from qgis.core import QgsProject
