@@ -71,7 +71,7 @@ def test_a_load_table_answer_yields_metadata_and_location():
 
 def test_catalog_entries_round_trip_and_heal():
     entries = (
-        restcat.CatalogEntry("prod", "https://x/iceberg", warehouse="wh", token="t"),  # noqa: S106 - a test value, not a secret
+        restcat.CatalogEntry("prod", "https://x/iceberg", warehouse="wh", token="t"),
         restcat.CatalogEntry("https://y", "https://y"),
     )
     assert restcat.entries_from_text(restcat.entries_to_text(entries)) == entries

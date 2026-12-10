@@ -117,12 +117,29 @@ def _maybe_int(value: Any) -> int | None:
         return None
 
 
+def _leaf(text: str) -> str:
+    """The last path segment of a link, without any query string."""
+    path = text.strip().split("?", 1)[0].rstrip("/")
+    return path.rsplit("/", 1)[-1].lower()
+
+
+def names_a_collection(text: str) -> bool:
+    """Whether a child link points at a Collection rather than a Catalog.
+
+    STAC does not say in the link which kind a child is, and fetching
+    every child just to find out would make opening a catalog cost one
+    request per entry. The filename convention settles it: a Collection
+    is served as ``collection.json``. A child that turns out otherwise
+    still reads correctly - it is simply walked as a level.
+    """
+    return _leaf(text) == "collection.json"
+
+
 def looks_like_table_link(text: str) -> bool:
     """Whether dropped text plausibly points at an Iceberg table.
 
     A table's own ``*.metadata.json``, or a STAC ``collection.json`` /
     ``catalog.json`` that can name one. Query strings are tolerated.
     """
-    path = text.strip().split("?", 1)[0].rstrip("/")
-    name = path.rsplit("/", 1)[-1].lower()
+    name = _leaf(text)
     return name.endswith(".metadata.json") or name in ("collection.json", "catalog.json")
